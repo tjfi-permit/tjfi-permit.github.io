@@ -258,6 +258,12 @@ a.lp-card:hover{transform:translateY(-4px);border-color:#FFD09A;box-shadow:0 16p
 @media(prefers-reduced-motion:no-preference){.panel{animation:in .18s ease-out}@keyframes in{from{opacity:.6;transform:translateY(3px)}}}
 @media print{.topline,.site-header,.lp-foot,.noprint,.toast{display:none!important}#app.page{padding:0;max-width:none}.poster{border:0;padding:0}body{background:#fff;padding:0}body.busy::before{display:none}.sheet{border:0;border-radius:0;padding:0;max-width:none}h3,.sheet th,.stamp,.dsig{-webkit-print-color-adjust:exact;print-color-adjust:exact}table{break-inside:auto}tr{break-inside:avoid}@page{size:A4;margin:12mm}}
 
+/* ==== Editor checklist ==== */
+.cl-row{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:start;margin-bottom:8px}
+.cl-no{padding-top:8px;font-weight:700;color:var(--muted);text-align:right}
+.cl-row textarea{width:100%;border:1px solid var(--line,#d9e0e8);border-radius:8px;padding:8px 10px;font:inherit;resize:vertical;min-height:44px}
+.cl-btns{display:flex;gap:4px}
+@media(max-width:700px){.cl-row{grid-template-columns:24px 1fr}.cl-btns{grid-column:2}}
 /* ==== Kalender permit ==== */
 .cal-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
 .cal-bar select,.cal-bar input{border:1px solid var(--line,#d9e0e8);border-radius:8px;padding:6px 10px;font:inherit;background:#fff}
@@ -644,9 +650,10 @@ function loadDraft(){
  wiz=newDraft();wstep=0;
 }
 const saveDraft=()=>{clearTimeout(draftT);draftT=setTimeout(()=>ls.set('wp-draft',JSON.stringify({wiz,wstep},(k,v)=>k==='data'&&typeof v==='string'&&v.length>200?undefined:v)),300)};
-function pageAjukan(){
+async function pageAjukan(){
  if(!wiz)loadDraft();
  wizDone=null;wizErr='';
+ await loadCL();syncWizChecklist();
  draw(()=>{
   if(wizDone){app.innerHTML=`<div class="who"><div><h2>Pengajuan izin kerja kontraktor</h2></div></div><div class="success"><div>Permit terkirim. Simpan nomor ini untuk mengecek status:</div><div class="big">${esc(wizDone)}</div>${wizKode?`<div style="margin-top:12px">Kode revisi: <b class="big" style="font-size:22px;letter-spacing:.12em">${esc(wizKode.slice(0,4))}-${esc(wizKode.slice(4))}</b></div><div class="note" style="color:inherit;margin-top:4px">Simpan kode ini bersama nomor permit. Jika permit dikembalikan oleh departemen, kode ini dipakai untuk memperbaiki data tanpa mengisi dari awal. Kode juga tersimpan otomatis di browser ini.</div>`:''}<div class="note" style="color:inherit;margin-top:6px">Status berikutnya: menunggu Dept. ${esc(wizDone_dept)} mengetahui, lalu HSE menyetujui. Pekerjaan baru boleh dimulai setelah status Disetujui dan sesuai tanggal izin.</div></div><div class="actions"><a class="btn primary" href="#/status/${encodeURIComponent(wizDone)}">Lihat status</a><button class="btn" data-act="again">Ajukan permit lain</button></div>`;return}
   if(wiz.k3!==K3_VER){app.innerHTML=`<div class="who"><div><h2>Peraturan K3 Kontraktor</h2><p>Baca seluruh peraturan di bawah ini sebelum mengajukan izin kerja. Seluruh pekerja kontraktor wajib mematuhinya selama berada di area PT TJ Forge Indonesia.</p></div></div>${wiz.revisi?`<div class="note" style="margin-bottom:10px">Revisi dari <b>${esc(wiz.revisi.id)}</b>: persetujuan peraturan perlu dikonfirmasi ulang.</div>`:''}<div class="panel"><div class="k3box" tabindex="0" aria-label="Peraturan K3 Kontraktor">${k3Html()}</div><label class="k3ok"><input type="checkbox" id="k3chk"><span>Saya telah membaca dan menyetujui Peraturan LK3 Kontraktor PT TJ Forge Indonesia, serta akan memastikan seluruh pekerja mematuhinya.</span></label><div class="actions" style="margin-top:10px"><button class="btn primary" id="k3go" data-act="k3ok" disabled>Setuju dan lanjut mengisi</button></div></div>`;return}
@@ -786,12 +793,12 @@ function fotoView(k,p){
  if(!fo.length)return '';
  return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px">Foto lokasi dan kondisi awal</div>${fo.map((f,i)=>S.token&&p.id?`<button type="button" class="btn ghost sm" style="margin:0 6px 6px 0" data-act="docview" data-id="${esc(p.id)}" data-f="${esc(f.fid)}">Foto ${i+1}</button>`:'').join('')||`<span class="chip">${fo.length} foto terlampir</span>`}</div>`}
 function typeSection(k,p,edit){
- const t=TYPES[k];const ck=(p.checks&&p.checks[k])||t.items.map(()=>'');const ap=(p.apd&&p.apd[k])||[];
+ const t=TYPES[k];const its=edit?curItems(k):permItems(p,k);const ck=(p.checks&&p.checks[k])||its.map(()=>'');const ap=(p.apd&&p.apd[k])||[];
  return `<section style="margin-top:20px"><h3>${t.nama}</h3>${t.draft?'<p class="draft">Draf: isi checklist ini sedang menunggu konfirmasi HSE.</p>':''}
  ${edit?`<label class="f" style="margin:8px 0">Uraian pekerjaan<textarea id="desc-${k}" data-ctx="wiz" data-bind="desc.${k}" rows="2">${esc((p.desc&&p.desc[k])||'')}</textarea></label>`:`<p class="note">${esc((p.desc&&p.desc[k])||'')}</p>`}
  ${k==='alat'?(edit?alatForm():alatView(p.desc&&p.desc._alat,p.id,!!S.token)):''}
  <div class="yn-legend"><b>${edit?'Cara menjawab setiap butir:':'Keterangan jawaban:'}</b><ul><li><span class="lg y">Ya</span> Kami menyatakan persyaratan ini akan dipenuhi sebelum dan selama pekerjaan berlangsung.</li><li><span class="lg t">T/A</span> <i>Tidak Applicable</i>: ${edit?'butir ini tidak berlaku untuk pekerjaan Anda. Alasannya wajib ditulis dan akan diperiksa HSE.':'butir ini tidak berlaku untuk pekerjaan ini. Alasannya wajib ditulis dan diperiksa HSE.'}</li><li><span class="lg n">Tidak</span> ${edit?'Persyaratan belum dapat dipenuhi. Siapkan dulu, lalu ubah jawaban menjadi Ya; izin tidak bisa dikirim selama masih ada jawaban Tidak.':'Persyaratan belum dapat dipenuhi. Izin tidak dapat diajukan selama masih ada jawaban Tidak.'}</li></ul></div>
- <div>${t.items.map((it,i)=>`<div class="chk"><span>${i+1}. ${esc(it)}</span>${edit?`<span class="yn"><button class="y" data-act="ck" data-k="${k}" data-i="${i}" data-v="y" aria-pressed="${ck[i]==='y'}">Ya</button><button class="t" data-act="ck" data-k="${k}" data-i="${i}" data-v="t" aria-pressed="${ck[i]==='t'}">T/A</button><button class="n" data-act="ck" data-k="${k}" data-i="${i}" data-v="n" aria-pressed="${ck[i]==='n'}">Tidak</button></span>`:`<span class="pill ${ck[i]==='y'?'s-Disetujui':'s-Dikembalikan'}">${ck[i]==='y'?'Ya':ck[i]==='t'?'T/A':ck[i]==='n'?'Tidak':'-'}</span>`}</div>${edit&&ck[i]==='t'?`<label class="f ta-reason">Alasan T/A butir ${i+1} (wajib, diverifikasi HSE)<input data-ctx="wiz" data-bind="taReasons.${k}.${i}" value="${esc((wiz.taReasons[k]||{})[i]||'')}" placeholder="Jelaskan alasan T/A"></label>`:''}${edit&&ck[i]==='n'?'<div class="alert-danger">Persyaratan belum dapat dipenuhi. Siapkan terlebih dahulu sebelum mengajukan izin.</div>':''}`).join('')}</div>
+ <div>${its.map((it,i)=>`<div class="chk"><span>${i+1}. ${esc(it)}</span>${edit?`<span class="yn"><button class="y" data-act="ck" data-k="${k}" data-i="${i}" data-v="y" aria-pressed="${ck[i]==='y'}">Ya</button><button class="t" data-act="ck" data-k="${k}" data-i="${i}" data-v="t" aria-pressed="${ck[i]==='t'}">T/A</button><button class="n" data-act="ck" data-k="${k}" data-i="${i}" data-v="n" aria-pressed="${ck[i]==='n'}">Tidak</button></span>`:`<span class="pill ${ck[i]==='y'?'s-Disetujui':'s-Dikembalikan'}">${ck[i]==='y'?'Ya':ck[i]==='t'?'T/A':ck[i]==='n'?'Tidak':'-'}</span>`}</div>${edit&&ck[i]==='t'?`<label class="f ta-reason">Alasan T/A butir ${i+1} (wajib, diverifikasi HSE)<input data-ctx="wiz" data-bind="taReasons.${k}.${i}" value="${esc((wiz.taReasons[k]||{})[i]||'')}" placeholder="Jelaskan alasan T/A"></label>`:''}${edit&&ck[i]==='n'?'<div class="alert-danger">Persyaratan belum dapat dipenuhi. Siapkan terlebih dahulu sebelum mengajukan izin.</div>':''}`).join('')}</div>
  <div style="margin-top:10px"><div class="note" style="margin-bottom:6px">APD yang digunakan</div><div class="apd">${edit?APD.map(a=>`<label><input type="checkbox" data-chk="apd" data-k="${k}" data-n="${esc(a)}" ${ap.includes(a)?'checked':''}>${a}</label>`).join(''):ap.map(a=>`<span class="chip">${esc(a)}</span>`).join('')||'-'}</div></div>${edit?fotoForm(k,p):fotoView(k,p)}</section>`}
 const JSEA_EX=[
  {tahap:'Persiapan: pasang barikade dan rambu, siapkan alat dan APD',pic:'Pengawas K3 kontraktor',bahaya:'Tertimpa material, tersandung kabel, orang lain masuk area kerja',kendali:'Pasang barikade dan rambu peringatan, rapikan kabel, periksa alat sebelum dipakai, semua pekerja memakai APD lengkap',lingk:'Ceceran material dan kemasan bekas',kendaliLing:'Sediakan wadah sampah, area dibersihkan sebelum mulai'},
@@ -829,7 +836,7 @@ function validate(){
    if(!(wiz.apd[k]||[]).length)return 'Pilih APD yang digunakan untuk '+TYPES[k].nama+'.';
    if(!((wiz.foto||{})[k]||[]).filter(f=>f&&f.data).length)return 'Lampirkan minimal 1 foto lokasi dan kondisi awal untuk '+TYPES[k].nama+'.';
    const checks=wiz.checks[k]||[];
-   if(checks.length<TYPES[k].items.length||checks.some(v=>!v))return 'Semua item checklist '+TYPES[k].nama+' harus dijawab.';
+   if(checks.length<curItems(k).length||checks.some(v=>!v))return 'Semua item checklist '+TYPES[k].nama+' harus dijawab.';
    if(checks.includes('n'))return 'Masih ada item Tidak pada '+TYPES[k].nama+'. Perbaiki kondisi sebelum pengajuan.';
    for(let i=0;i<checks.length;i++)if(checks[i]==='t'&&!String((wiz.taReasons[k]||{})[i]||'').trim())return `Alasan T/A butir ${i+1} pada ${TYPES[k].nama} wajib diisi.`;
   }
@@ -886,8 +893,8 @@ async function pageLembarPublik(id){
 const gasBad=r=>{const o=Number(r.o2),l=Number(r.lel),t=Number(r.toks);return !([o,l,t].every(Number.isFinite))||o<19.5||o>23.5||l>0||t>0||l<0||t<0};
 function sheetHtml(p){
  const g=p.general,s=p.sign||{};
- const types=p.types.map(k=>{const t=TYPES[k],ck=(p.checks&&p.checks[k])||[];
-  return `<h3>${t.nama}</h3>${t.draft?'<p class="sh-note">Draf: isi checklist menunggu konfirmasi HSE.</p>':''}${p.desc&&p.desc[k]?`<p style="margin:2px 0 4px">Uraian pekerjaan: ${esc(p.desc[k])}</p>`:''}${k==='alat'?alatView(p.desc&&p.desc._alat,p.id,false):''}${p.desc&&p.desc._foto&&p.desc._foto[k]?`<p style="margin:2px 0 4px">Foto lokasi dan kondisi awal: ${p.desc._foto[k].length} foto terlampir (tersimpan di sistem)</p>`:''}<table><thead><tr><th style="width:30px">No</th><th>Pemeriksaan</th><th style="width:56px">Ya / T/A</th></tr></thead><tbody>${t.items.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it)}</td><td style="text-align:center">${ck[i]==='y'?'Ya':ck[i]==='t'?'T/A':'-'}</td></tr>`).join('')}</tbody></table><p class="sh-note" style="margin:3px 0 0">Keterangan: <b>Ya</b> = pemohon menyatakan persyaratan akan dipenuhi sebelum dan selama pekerjaan; <b>T/A</b> = Tidak Applicable (tidak berlaku untuk pekerjaan ini, alasan diverifikasi HSE); <b>Tidak</b> = persyaratan belum dipenuhi (izin tidak dapat diajukan).</p><p style="margin:4px 0 0"><b>APD:</b> ${esc(((p.apd&&p.apd[k])||[]).join(', '))||'-'}</p>`}).join('');
+ const types=p.types.map(k=>{const t=TYPES[k],ck=(p.checks&&p.checks[k])||[],its=permItems(p,k);
+  return `<h3>${t.nama}</h3>${t.draft?'<p class="sh-note">Draf: isi checklist menunggu konfirmasi HSE.</p>':''}${p.desc&&p.desc[k]?`<p style="margin:2px 0 4px">Uraian pekerjaan: ${esc(p.desc[k])}</p>`:''}${k==='alat'?alatView(p.desc&&p.desc._alat,p.id,false):''}${p.desc&&p.desc._foto&&p.desc._foto[k]?`<p style="margin:2px 0 4px">Foto lokasi dan kondisi awal: ${p.desc._foto[k].length} foto terlampir (tersimpan di sistem)</p>`:''}<table><thead><tr><th style="width:30px">No</th><th>Pemeriksaan</th><th style="width:56px">Ya / T/A</th></tr></thead><tbody>${its.map((it,i)=>`<tr><td>${i+1}</td><td>${esc(it)}</td><td style="text-align:center">${ck[i]==='y'?'Ya':ck[i]==='t'?'T/A':'-'}</td></tr>`).join('')}</tbody></table><p class="sh-note" style="margin:3px 0 0">Keterangan: <b>Ya</b> = pemohon menyatakan persyaratan akan dipenuhi sebelum dan selama pekerjaan; <b>T/A</b> = Tidak Applicable (tidak berlaku untuk pekerjaan ini, alasan diverifikasi HSE); <b>Tidak</b> = persyaratan belum dipenuhi (izin tidak dapat diajukan).</p><p style="margin:4px 0 0"><b>APD:</b> ${esc(((p.apd&&p.apd[k])||[]).join(', '))||'-'}</p>`}).join('');
  const gas=p.types.includes('ruang')&&p.gas.length?`<h3>Pemantauan gas (ruang tertutup)</h3><p class="sh-note">Indikasi pembacaan saja. Wajib validasi HSE & SOP, bukan keputusan aman masuk.</p><table><thead><tr><th>Tanggal</th><th>Waktu</th><th>O2 (%)</th><th>LEL (%)</th><th>Beracun</th><th>Paraf</th><th>Screening*</th></tr></thead><tbody>${p.gas.map(r=>`<tr><td>${fmt(r.tanggal)}</td><td>${esc(r.waktu)}</td><td>${esc(r.o2)}</td><td>${esc(r.lel)}</td><td>${esc(r.toks)}</td><td>${esc(r.paraf)}</td><td>${gasBad(r)?'Indikasi bahaya':'Verifikasi HSE'}</td></tr>`).join('')}</tbody></table>`:'';
  const wk=`<table><thead><tr><th style="width:30px">No</th><th>Nama</th><th>Unit kerja</th><th>No. identitas</th></tr></thead><tbody>${p.workers.map((w,i)=>`<tr><td>${i+1}</td><td>${esc(w.nama)}</td><td>${esc(w.unit)}</td><td>${idLabel(w)}</td></tr>`).join('')}</tbody></table>`;
  const js=`<table><thead><tr><th style="width:30px">No</th><th>Tahapan</th><th>PIC</th><th>Bahaya</th><th>Pengendalian</th><th>Aspek lingkungan</th><th>Pengendalian dampak</th></tr></thead><tbody>${p.jsea.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.tahap)}</td><td>${esc(r.pic)}</td><td>${esc(r.bahaya)}</td><td>${esc(r.kendali)}</td><td>${esc(r.lingk)}</td><td>${esc(r.kendaliLing)}</td></tr>`).join('')}</tbody></table>`;
@@ -933,13 +940,14 @@ async function pageApp(parts){
  if(sec==='monitor')return pageMonitoring();
  if(sec==='kalender')return pageKalender();
  if(sec==='qr'){if(!isH){location.hash='#/app';return}return pageQr()}
+ if(sec==='checklist'){if(!isH){location.hash='#/app';return}return pageChecklist()}
  if(sec==='permit'&&parts[1])return pageDetail(parts[1]);
  if(sec==='lembar'&&parts[1])return pageLembarStaf(parts[1]);
  return pageList();
 }
 function appTabs(active){
  const isH=S.user.role==='HSE';
- return `<div class="seg noprint" style="margin-top:16px"><button data-act="nav" data-to="#/app/monitor" aria-pressed="${active==='monitor'}">Monitoring</button><button data-act="nav" data-to="#/app/kalender" aria-pressed="${active==='kalender'}">Kalender</button><button data-act="nav" data-to="#/app" aria-pressed="${active==='permit'}">Permit</button>${isH?`<button data-act="nav" data-to="#/app/akun" aria-pressed="${active==='akun'}">Kelola akun</button><button data-act="nav" data-to="#/app/qr" aria-pressed="${active==='qr'}">Cetak QR</button>`:''}<button data-act="nav" data-to="#/app/profil" aria-pressed="${active==='profil'}">Profil</button></div>`;
+ return `<div class="seg noprint" style="margin-top:16px"><button data-act="nav" data-to="#/app/monitor" aria-pressed="${active==='monitor'}">Monitoring</button><button data-act="nav" data-to="#/app/kalender" aria-pressed="${active==='kalender'}">Kalender</button><button data-act="nav" data-to="#/app" aria-pressed="${active==='permit'}">Permit</button>${isH?`<button data-act="nav" data-to="#/app/akun" aria-pressed="${active==='akun'}">Kelola akun</button><button data-act="nav" data-to="#/app/checklist" aria-pressed="${active==='checklist'}">Checklist</button><button data-act="nav" data-to="#/app/qr" aria-pressed="${active==='qr'}">Cetak QR</button>`:''}<button data-act="nav" data-to="#/app/profil" aria-pressed="${active==='profil'}">Profil</button></div>`;
 }
 function extraMatch(p){
  const g=p.general;
@@ -1068,6 +1076,79 @@ async function pageKalender(){
   ACT.calreload=()=>pageKalender();
   $('#cal-plant').value=calF.plant;$('#cal-stat').value=calF.stat;$('#cal-jenis').value=calF.jenis;
   calDraw();
+ });
+}
+/* ===== Checklist dapat diubah HSE: butir terkini, salinan per permit, dan editor ===== */
+let CL={},clAt=0;
+async function loadCL(force){
+ if(!force&&Date.now()-clAt<30000)return;
+ try{const r=await api('checklist_get',{},false);CL=r.checklists||{};clAt=Date.now()}catch(e){/* pakai butir bawaan */}
+}
+const curItems=k=>(CL[k]&&CL[k].items&&CL[k].items.length?CL[k].items:TYPES[k].items);
+const curVer=k=>(CL[k]?CL[k].v:0);
+const permItems=(p,k)=>{const s=p&&p.desc&&p.desc._cl&&p.desc._cl[k];return s&&s.items&&s.items.length?s.items:TYPES[k].items};
+const permVer=(p,k)=>{const s=p&&p.desc&&p.desc._cl&&p.desc._cl[k];return s?Number(s.v)||0:0};
+// samakan jawaban draf dengan butir terkini; jawaban dikosongkan bila HSE sudah mengubah checklist
+function syncWizChecklist(){
+ if(!wiz)return;
+ wiz.cver=wiz.cver||{};
+ const changed=[];
+ (wiz.types||[]).forEach(k=>{
+  if(!TYPES[k])return;
+  const n=curItems(k).length,v=curVer(k);
+  if(!Array.isArray(wiz.checks[k])||wiz.checks[k].length!==n||(wiz.cver[k]||0)!==v){
+   const had=Array.isArray(wiz.checks[k])&&wiz.checks[k].some(x=>x);
+   wiz.checks[k]=curItems(k).map(()=>'');wiz.taReasons=wiz.taReasons||{};wiz.taReasons[k]={};
+   if(had)changed.push(TYPES[k].nama);
+  }
+  wiz.cver[k]=v;
+ });
+ if(changed.length)setTimeout(()=>toast('Checklist '+changed.join(', ')+' diperbarui HSE. Jawab ulang butir checklist-nya.'),300);
+}
+let clSel='api',clDraftItems=null,clNote='';
+const clBaseItems=()=>curItems(clSel).slice();
+const clDirty=()=>clDraftItems&&JSON.stringify(clDraftItems)!==JSON.stringify(clBaseItems());
+function clDrawEditor(){
+ const box=$('#cl-box');if(!box)return;
+ const k=clSel,m=CL[k],items=clDraftItems;
+ const info=m?`Versi ${m.v}${m.items?'':' (dikembalikan ke bawaan)'} · diubah oleh ${esc(m.by||'-')}${m.at?' · '+esc(fmt(String(m.at).slice(0,10))):''}${m.catatan?'<br>Catatan: '+esc(m.catatan):''}`:'Versi bawaan (belum pernah diubah).';
+ box.innerHTML=`<p class="note" style="margin:0 0 10px">${info}</p>
+ <div id="cl-rows">${items.map((it,i)=>`<div class="cl-row"><span class="cl-no">${i+1}</span><textarea id="cl-it-${i}" rows="2" maxlength="300" aria-label="Butir ${i+1}">${esc(it)}</textarea><span class="cl-btns"><button class="btn sm" data-act="clup" data-i="${i}" ${i===0?'disabled':''} aria-label="Naikkan">↑</button><button class="btn sm" data-act="cldn" data-i="${i}" ${i===items.length-1?'disabled':''} aria-label="Turunkan">↓</button><button class="btn sm" data-act="cldel" data-i="${i}" aria-label="Hapus">✕</button></span></div>`).join('')}</div>
+ <div class="actions" style="margin:10px 0"><button class="btn sm" data-act="cladd" ${items.length>=40?'disabled':''}>+ Tambah butir</button><span class="note">${items.length} butir (maksimal 40, tiap butir 5 sampai 300 karakter)</span></div>
+ <label class="f">Catatan perubahan (opsional, untuk riwayat)<input id="cl-note" maxlength="200" value="${esc(clNote)}" placeholder="Misal: disesuaikan dengan hasil audit"></label>
+ <div class="actions" style="margin-top:12px"><button class="btn primary" data-act="clsave" ${clDirty()?'':'disabled'}>Simpan perubahan</button><button class="btn" data-act="clcancel" ${clDirty()?'':'disabled'}>Batalkan perubahan</button><button class="btn" data-act="clreset" ${m&&m.items?'':'disabled'}>Kembalikan ke bawaan</button></div>`;
+}
+async function pageChecklist(){
+ loading();
+ await loadCL(true);
+ if(!clDraftItems)clDraftItems=clBaseItems();
+ const isH=S.user.role==='HSE';
+ ACT.clpick=()=>{};
+ ACT.cladd=()=>{clDraftItems.push('');clDrawEditor();const t=$('#cl-it-'+(clDraftItems.length-1));if(t)t.focus()};
+ ACT.cldel=b=>{if(!confirm('Hapus butir nomor '+(+b.dataset.i+1)+'?'))return;clDraftItems.splice(+b.dataset.i,1);clDrawEditor()};
+ ACT.clup=b=>{const i=+b.dataset.i;if(i<1)return;[clDraftItems[i-1],clDraftItems[i]]=[clDraftItems[i],clDraftItems[i-1]];clDrawEditor()};
+ ACT.cldn=b=>{const i=+b.dataset.i;if(i>=clDraftItems.length-1)return;[clDraftItems[i+1],clDraftItems[i]]=[clDraftItems[i],clDraftItems[i+1]];clDrawEditor()};
+ ACT.clcancel=()=>{clDraftItems=clBaseItems();clNote='';clDrawEditor()};
+ ACT.clsave=async()=>{
+  const items=clDraftItems.map(x=>x.trim());
+  if(items.some(x=>x.length<5)){toast('Setiap butir minimal 5 karakter dan tidak boleh kosong.');return}
+  if(!items.length||items.length>40){toast('Jumlah butir harus 1 sampai 40.');return}
+  const old=clBaseItems(),add=items.filter(x=>!old.includes(x)).length,del=old.filter(x=>!items.includes(x)).length;
+  if(!confirm(`Simpan checklist ${TYPES[clSel].nama}?\n\n${items.length} butir (${add} baru atau diubah, ${del} dihapus atau diubah).\nBerlaku untuk pengajuan baru. Permit yang sudah diajukan tidak berubah.`))return;
+  try{const r=await api('checklist_save',{tipe:clSel,items,baseVer:curVer(clSel),catatan:$('#cl-note')?$('#cl-note').value:''});
+   CL[clSel]={v:r.v,items:r.items,by:r.by,at:r.at,catatan:r.catatan};clAt=Date.now();clDraftItems=clBaseItems();clNote='';toast('Checklist disimpan (versi '+r.v+').');clDrawEditor()}
+  catch(e){toast(e.message);if(/diubah oleh pengguna lain/.test(e.message)){await loadCL(true);clDraftItems=clBaseItems();clDrawEditor()}}
+ };
+ ACT.clreset=async()=>{
+  if(!confirm(`Kembalikan checklist ${TYPES[clSel].nama} ke butir bawaan aplikasi?\nBerlaku untuk pengajuan baru; permit yang sudah diajukan tidak berubah.`))return;
+  try{const r=await api('checklist_save',{tipe:clSel,reset:true,baseVer:curVer(clSel),catatan:'Dikembalikan ke bawaan'});
+   CL[clSel]={v:r.v,items:r.items,by:r.by,at:r.at,catatan:r.catatan};clAt=Date.now();clDraftItems=clBaseItems();clNote='';toast('Dikembalikan ke bawaan (versi '+r.v+').');clDrawEditor()}
+  catch(e){toast(e.message)}
+ };
+ draw(()=>{
+  app.innerHTML=`${appTabs('checklist')}<div class="who"><div><h2>Checklist izin kerja</h2><p>Ubah, tambah, hapus, atau urutkan butir yang harus dijawab kontraktor. Perubahan berlaku untuk pengajuan baru. Permit yang sudah diajukan tetap memakai butir saat diajukan.</p></div></div>
+  <div class="panel"><label class="f" style="max-width:420px">Jenis izin<select id="cl-type">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}" ${k===clSel?'selected':''}>${esc(t.nama)}</option>`).join('')}</select></label><div id="cl-box" style="margin-top:12px"></div></div>`;
+  clDrawEditor();
  });
 }
 const dlBtn=p=>canDl(p)?`<button class="btn primary" data-act="nav" data-to="#/app/lembar/${encodeURIComponent(p.id)}">Unduh PDF</button>`:(['Diajukan','Diketahui'].includes(p.status)?`<button class="btn" disabled title="Tersedia setelah HSE menyetujui">Unduh PDF</button>`:'');
@@ -1410,12 +1491,12 @@ const ACT={
   if(err){wizErr=err;toast(err);current();return}
   const desc=Object.assign({},wiz.desc);
   for(const k of wiz.types){
-   const notes=(wiz.checks[k]||[]).map((a,i)=>a==='t'?`${i+1}. ${TYPES[k].items[i]} — ${String((wiz.taReasons[k]||{})[i]||'').trim()}`:null).filter(Boolean);
+   const notes=(wiz.checks[k]||[]).map((a,i)=>a==='t'?`${i+1}. ${curItems(k)[i]} — ${String((wiz.taReasons[k]||{})[i]||'').trim()}`:null).filter(Boolean);
    if(notes.length)desc[k]=(desc[k]||'')+'\n\nALASAN T/A (wajib diverifikasi HSE):\n'+notes.join('\n');
   }
   sendingPermit=true;
   try{
-   const r=await api('submit',{k3:wiz.k3,general:g,workers:wiz.workers,types:wiz.types,checks:wiz.checks,apd:wiz.apd,desc,jsea:wiz.jsea,alat:wiz.types.includes('alat')?wiz.alat:undefined,foto:Object.fromEntries(wiz.types.map(k=>[k,((wiz.foto||{})[k]||[]).filter(f=>f&&f.data)])),revisiDari:wiz.revisi?{id:wiz.revisi.id,kode:wiz.revisi.kode}:undefined,hp:($('#hp')||{}).value||''},false);
+   const r=await api('submit',{cver:Object.fromEntries(wiz.types.map(k=>[k,curVer(k)])),k3:wiz.k3,general:g,workers:wiz.workers,types:wiz.types,checks:wiz.checks,apd:wiz.apd,desc,jsea:wiz.jsea,alat:wiz.types.includes('alat')?wiz.alat:undefined,foto:Object.fromEntries(wiz.types.map(k=>[k,((wiz.foto||{})[k]||[]).filter(f=>f&&f.data)])),revisiDari:wiz.revisi?{id:wiz.revisi.id,kode:wiz.revisi.kode}:undefined,hp:($('#hp')||{}).value||''},false);
    wizDone=r.id;wizKode=r.kode||'';if(r.kode)revStore.put(r.id,r.kode);wizDone_dept=g.dept;ls.del('wp-draft');wiz=null;wstep=0;window.scrollTo(0,0);current();
   }catch(e){wizErr=e.message;current()}finally{sendingPermit=false}
  },
@@ -1436,10 +1517,10 @@ const ACT={
   try{const r=await api('revisi_get',{id,kode},false),d=r.data;
    const w=newDraft();w.general=Object.assign(w.general,d.general);w.general.jumlah=String(d.general.jumlah||d.workers.length);
    if(w.general.mulai<todayJ())w.general.mulai=addDays(1);if(w.general.selesai<w.general.mulai)w.general.selesai=w.general.mulai;
-   w.workers=d.workers.map(x=>({nama:x.nama||'',unit:x.unit||'',idt:x.idt||'',idn:x.idn||''}));w.types=d.types||[];w.checks=d.checks||{};w.apd=d.apd||{};w.jsea=(d.jsea&&d.jsea.length?d.jsea:w.jsea);w.alat=(d.desc&&d.desc._alat)||null;w.foto={};
+   w.workers=d.workers.map(x=>({nama:x.nama||'',unit:x.unit||'',idt:x.idt||'',idn:x.idn||''}));w.types=d.types||[];w.checks=d.checks||{};w.cver={};(w.types||[]).forEach(k=>{w.cver[k]=permVer(d,k)});w.apd=d.apd||{};w.jsea=(d.jsea&&d.jsea.length?d.jsea:w.jsea);w.alat=(d.desc&&d.desc._alat)||null;w.foto={};
    const MK='\n\nALASAN T/A (wajib diverifikasi HSE):\n';w.desc={};w.taReasons={};
    for(const k of w.types){const t=String((d.desc||{})[k]||''),i=t.indexOf(MK);w.desc[k]=i<0?t:t.slice(0,i);
-    if(i>=0&&TYPES[k]){const lines=t.slice(i+MK.length).split('\n');w.taReasons[k]={};lines.forEach(ln=>{const m=ln.match(/^(\d+)\. /);if(!m)return;const n=+m[1]-1,pre=`${n+1}. ${TYPES[k].items[n]} — `;if(ln.startsWith(pre))w.taReasons[k][n]=ln.slice(pre.length)})}}
+    if(i>=0&&TYPES[k]){const lines=t.slice(i+MK.length).split('\n');w.taReasons[k]={};lines.forEach(ln=>{const m=ln.match(/^(\d+)\. /);if(!m)return;const n=+m[1]-1,pre=`${n+1}. ${permItems(d,k)[n]} — `;if(ln.startsWith(pre))w.taReasons[k][n]=ln.slice(pre.length)})}}
    w.revisi={id:r.id,kode,alasan:r.alasan};wiz=w;wstep=0;wizErr='';revStore.put(r.id,kode.toUpperCase().replace(/[^A-Z0-9]/g,''));saveDraft();toast('Data pengajuan dimuat. Perbaiki lalu kirim ulang.');location.hash='#/ajukan';
   }catch(e){toast(e.message)}
  },
@@ -1471,12 +1552,13 @@ app.addEventListener('input',e=>{
  if(t.dataset.bind==='plant'&&t.dataset.ctx==='acc'&&!departmentsForPlant(t.value).includes(accForm.dept))accForm.dept='';
  if(t.dataset.rr)rerender();
 });
-app.addEventListener('input',e=>{if(e.target.id==='cal-q'){calF.q=e.target.value;calDraw()}});
+app.addEventListener('input',e=>{const id=e.target.id||'';if(id==='cal-q'){calF.q=e.target.value;calDraw()}else if(id.startsWith('cl-it-')&&clDraftItems){clDraftItems[+id.slice(6)]=e.target.value;const sv=document.querySelector('[data-act=clsave]'),cn=document.querySelector('[data-act=clcancel]');if(sv)sv.disabled=!clDirty();if(cn)cn.disabled=!clDirty()}else if(id==='cl-note'){clNote=e.target.value}});
 app.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.fotoadd){const k=t.dataset.k;wiz.foto=wiz.foto||{};const arr=wiz.foto[k]=wiz.foto[k]||[];const files=[...t.files].slice(0,FOTO_MAX-arr.length);if(!files.length)return;(async()=>{try{for(const f of files)arr.push(await photoToDoc(f));current()}catch(er){toast(er.message);current()}})();return}
  if(t.dataset&&t.dataset.alatdoc){const a=ensureAlat(wiz),row=t.dataset.t==='sim'?(a.operator[+t.dataset.i]||{}).sim:a[t.dataset.t][+t.dataset.i];if(!row||!t.files[0])return;fileToDoc(t.files[0]).then(d=>{row.doc=d;saveDraft();current()}).catch(er=>{toast(er.message);t.value=''});return}
  if(t.id==='k3chk'){const b=$('#k3go');if(b)b.disabled=!t.checked;return}
+ if(t.id==='cl-type'){if(clDirty()&&!confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan?')){t.value=clSel;return}clSel=t.value;clDraftItems=clBaseItems();clNote='';clDrawEditor();return}
  if(t.id==='cal-plant'){calF.plant=t.value;calDraw();return}
  if(t.id==='cal-stat'){calF.stat=t.value;calDraw();return}
  if(t.id==='cal-jenis'){calF.jenis=t.value;calDraw();return}
@@ -1485,7 +1567,7 @@ app.addEventListener('change',e=>{
  if(t.id==='mon-status'){monStatus=t.value;pageMonitoring();return}
  if(t.id==='mon-type'){monType=t.value;pageMonitoring();return}
  if(!t.dataset||!t.dataset.chk)return;
- if(t.dataset.chk==='type'){const k=t.dataset.k;if(t.checked){if(!wiz.types.includes(k))wiz.types.push(k);wiz.checks[k]=TYPES[k].items.map(()=>'');wiz.apd[k]=[];wiz.taReasons[k]={}}else{wiz.types=wiz.types.filter(x=>x!==k);delete wiz.taReasons[k];delete wiz.checks[k];delete wiz.apd[k]}saveDraft();current()}
+ if(t.dataset.chk==='type'){const k=t.dataset.k;if(t.checked){if(!wiz.types.includes(k))wiz.types.push(k);wiz.checks[k]=curItems(k).map(()=>'');wiz.cver=wiz.cver||{};wiz.cver[k]=curVer(k);wiz.apd[k]=[];wiz.taReasons[k]={}}else{wiz.types=wiz.types.filter(x=>x!==k);delete wiz.taReasons[k];delete wiz.checks[k];delete wiz.apd[k]}saveDraft();current()}
  if(t.dataset.chk==='apd'){const k=t.dataset.k,n=t.dataset.n;const l=wiz.apd[k]=wiz.apd[k]||[];if(t.checked&&!l.includes(n))l.push(n);if(!t.checked)wiz.apd[k]=l.filter(x=>x!==n);saveDraft()}
 });
 app.addEventListener('submit',e=>{
