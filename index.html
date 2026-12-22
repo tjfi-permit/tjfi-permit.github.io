@@ -260,6 +260,7 @@ a.lp-card:hover{transform:translateY(-4px);border-color:#FFD09A;box-shadow:0 16p
 
 /* ==== Editor checklist ==== */
 .cl-row{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:start;margin-bottom:8px}
+.per-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:8px;flex-wrap:wrap}.per-row .f{flex:1;min-width:150px}.per-no{font-weight:700;color:var(--muted);padding-bottom:10px;min-width:18px;text-align:right}.per-box{grid-column:1/-1}
 .cl-no{padding-top:8px;font-weight:700;color:var(--muted);text-align:right}
 .cl-row textarea{width:100%;border:1px solid var(--line,#d9e0e8);border-radius:8px;padding:8px 10px;font:inherit;resize:vertical;min-height:44px}
 .cl-btns{display:flex;gap:4px}
@@ -616,7 +617,7 @@ function home(){
  </div></section>`});
 }
 /* ===== Kontraktor: pengajuan ===== */
-const newDraft=()=>({taReasons:{},general:{kontraktor:'',alamat:'',judul:'',lokasi:'',plant:'',dept:'',picTjfi:'',telpTjfi:'',picKon:'',telpKon:'',pengawasKon:'',telpPengawas:'',jumlah:'',mulai:addDays(1),selesai:addDays(1),keterangan:''},workers:[{nama:'',unit:'',idt:'',idn:''},{nama:'',unit:'',idt:'',idn:''},{nama:'',unit:'',idt:'',idn:''}],types:[],checks:{},apd:{},desc:{},jsea:[{tahap:'',pic:'',bahaya:'',kendali:'',lingk:'',kendaliLing:''}],alat:null,foto:{}});
+const newDraft=()=>({taReasons:{},general:{kontraktor:'',alamat:'',judul:'',lokasi:'',plant:'',dept:'',picTjfi:'',telpTjfi:'',picKon:'',telpKon:'',pengawasKon:'',telpPengawas:'',jumlah:'',mulai:addDays(1),selesai:addDays(1),periode:[{mulai:addDays(1),selesai:addDays(1)}],keterangan:''},workers:[{nama:'',unit:'',idt:'',idn:''},{nama:'',unit:'',idt:'',idn:''},{nama:'',unit:'',idt:'',idn:''}],types:[],checks:{},apd:{},desc:{},jsea:[{tahap:'',pic:'',bahaya:'',kendali:'',lingk:'',kendaliLing:''}],alat:null,foto:{}});
 
 const K3_VER='2026-11';
 const K3RULES=[
@@ -645,8 +646,28 @@ const k3Html=()=>`<ol class="k3list">${K3RULES.map(r=>`<li>${esc(r[0])}${r[1]?`<
 function pagePeraturan(){draw(()=>{app.innerHTML=`<div class="who"><div><h2>Peraturan LK3 Kontraktor</h2><p>PT TJ Forge Indonesia. Berlaku untuk kontraktor / sub kontraktor yang bekerja di area PT TJ Forge Indonesia.</p></div></div><div class="panel">${k3Html()}<div class="actions" style="margin-top:12px"><a class="btn primary" href="#/ajukan">Ajukan izin kerja</a><button class="btn" onclick="window.print()">Cetak</button></div></div>`})}
 let wiz=null,wstep=0,wizErr='',wizDone=null,draftT;
 const STEPS=['Data kerja','Pekerja','Jenis izin','JSEA','Kirim'];
+const PER_MAX=6;
+const perList=g=>Array.isArray(g.periode)&&g.periode.length?g.periode:[{mulai:g.mulai,selesai:g.selesai}];
+const perText=g=>{const l=perList(g).map(r=>r.mulai===r.selesai?fmt(r.mulai):`${fmt(r.mulai)} s/d ${fmt(r.selesai)}`);return l.length>1?l.map((t,i)=>`(${i+1}) ${t}`).join('; '):l[0]};
+function ensurePer(g){if(!Array.isArray(g.periode)||!g.periode.length)g.periode=[{mulai:g.mulai||addDays(1),selesai:g.selesai||g.mulai||addDays(1)}]}
+function syncPer(g){ensurePer(g);const m=g.periode.map(r=>r.mulai).filter(Boolean).sort(),e=g.periode.map(r=>r.selesai).filter(Boolean).sort();g.mulai=m[0]||'';g.selesai=e[e.length-1]||''}
+function fixPer(g){ensurePer(g);g.periode.forEach(r=>{if(!r.mulai||r.mulai<todayJ())r.mulai=addDays(1);if(!r.selesai||r.selesai<r.mulai)r.selesai=r.mulai});syncPer(g)}
+// Kembalikan pesan kesalahan (atau '') untuk daftar periode
+function perError(list,notPast){
+ if(!list.length)return 'Isi minimal satu periode pelaksanaan.';
+ for(let i=0;i<list.length;i++){const r=list[i],n='Periode '+(i+1)+': ';
+  if(!r.mulai||!r.selesai)return n+'isi tanggal mulai dan selesai.';
+  if(notPast&&r.mulai<todayJ())return n+'tanggal mulai tidak boleh sebelum hari ini.';
+  if(r.selesai<r.mulai)return n+'tanggal selesai tidak boleh sebelum tanggal mulai.'}
+ const o=list.slice().sort((a,b)=>a.mulai<b.mulai?-1:a.mulai>b.mulai?1:0);
+ for(let i=1;i<o.length;i++)if(o[i].mulai<=o[i-1].selesai)return 'Periode pelaksanaan tidak boleh saling tumpang tindih.';
+ return '';
+}
+function perRowsHtml(ctx,list,pre,addAct,delAct){
+ return `<div class="per-box wide"><div class="note" style="margin-bottom:6px"><b>Periode pelaksanaan</b>. Bila pekerjaan yang sama dilakukan di tanggal yang terpisah, tambahkan periode (maksimal ${PER_MAX}).</div>${list.map((r,i)=>`<div class="per-row"><span class="per-no">${i+1}</span><label class="f">Tanggal mulai<input type="date" data-ctx="${ctx}" data-bind="${pre}${i}.mulai" value="${esc(r.mulai||'')}"></label><label class="f">Tanggal selesai<input type="date" data-ctx="${ctx}" data-bind="${pre}${i}.selesai" value="${esc(r.selesai||'')}"></label>${list.length>1?`<button type="button" class="btn sm" data-act="${delAct}" data-i="${i}" aria-label="Hapus periode ${i+1}">✕</button>`:''}</div>`).join('')}<button type="button" class="btn sm" data-act="${addAct}" ${list.length>=PER_MAX?'disabled':''}>+ Tambah periode</button></div>`;
+}
 function loadDraft(){
- try{const d=JSON.parse(ls.get('wp-draft')||'null');if(d&&d.wiz&&d.wiz.general){wiz=d.wiz;wiz.taReasons=wiz.taReasons||{};wstep=Math.min(+d.wstep||0,4);if(wiz.general.mulai<todayJ())wiz.general.mulai=addDays(1);if(wiz.general.selesai<wiz.general.mulai)wiz.general.selesai=wiz.general.mulai;return}}catch(e){}
+ try{const d=JSON.parse(ls.get('wp-draft')||'null');if(d&&d.wiz&&d.wiz.general){wiz=d.wiz;wiz.taReasons=wiz.taReasons||{};wstep=Math.min(+d.wstep||0,4);fixPer(wiz.general);return}}catch(e){}
  wiz=newDraft();wstep=0;
 }
 const saveDraft=()=>{clearTimeout(draftT);draftT=setTimeout(()=>ls.set('wp-draft',JSON.stringify({wiz,wstep},(k,v)=>k==='data'&&typeof v==='string'&&v.length>200?undefined:v)),300)};
@@ -677,7 +698,7 @@ function stepGeneral(){const g=wiz.general;return `<h3 style="margin-bottom:12px
  ${wi('general.picKon','PIC kontraktor')}${wi('general.telpKon','Telepon PIC kontraktor','tel')}
  ${wi('general.pengawasKon','Pengawas K3 kontraktor')}${wi('general.telpPengawas','Telepon pengawas K3','tel')}
  ${wi('general.jumlah','Jumlah pekerja','number','','min="1" max="500"')}
- ${wi('general.mulai','Tanggal mulai','date')}${wi('general.selesai','Tanggal selesai','date')}
+ ${perRowsHtml('wiz',(ensurePer(g),g.periode),'general.periode.','peradd','perdel')}
  <label class="f wide">Keterangan pekerjaan<textarea id="wiz-ket" data-ctx="wiz" data-bind="general.keterangan" rows="3">${esc(g.keterangan)}</textarea></label></div>`}
 const ID_TYPES=['KTP','SIM','Paspor'],ID_HINT={KTP:'NIK 16 digit',SIM:'Nomor SIM (angka)',Paspor:'Nomor paspor'};
 function idnError(w){const t=w.idt,n=String(w.idn||'').trim();if(!ID_TYPES.includes(t))return 'pilih jenis identitas (KTP, SIM, atau Paspor).';if(!n)return 'nomor identitas wajib diisi.';
@@ -807,7 +828,7 @@ const JSEA_EX=[
 function stepJsea(){return `<h3>JSEA (Job Safety Environment Analysis)</h3><p class="note" style="margin:4px 0 12px">Uraikan tiap tahapan pekerjaan, bahayanya, dan cara pengendaliannya. Tiga baris <b>Contoh</b> berlatar abu-abu hanya panduan (tidak ikut terkirim); isi baris di bawahnya sesuai pekerjaan Anda.</p>
  <div class="tablewrap"><table style="min-width:900px"><thead><tr><th>No</th><th>Tahapan pekerjaan</th><th>PIC</th><th>Bahaya</th><th>Pengendalian risiko</th><th>Aspek lingkungan</th><th>Pengendalian dampak</th></tr></thead><tbody>${JSEA_EX.map((r,i)=>`<tr class="jx"><td class="n">Contoh ${i+1}</td>${['tahap','pic','bahaya','kendali','lingk','kendaliLing'].map(k=>`<td>${esc(r[k])}</td>`).join('')}</tr>`).join('')}${wiz.jsea.map((r,i)=>`<tr><td class="n">${i+1}</td>${['tahap','pic','bahaya','kendali','lingk','kendaliLing'].map(k=>`<td><textarea class="cell" rows="2" placeholder="${esc(JSEA_EX[0][k])}" id="js-${i}-${k}" data-ctx="wiz" data-bind="jsea.${i}.${k}" aria-label="${k} baris ${i+1}">${esc(r[k])}</textarea></td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="actions"><button class="btn ghost" data-act="addj">Tambah tahapan</button></div>`}
 function stepReview(){const g=wiz.general;return `<h3 style="margin-bottom:12px">Periksa sebelum kirim</h3>${dl(g)}<p style="margin:14px 0 4px"><b>${wiz.workers.filter(w=>w.nama.trim()).length}</b> pekerja terdaftar, <b>${wiz.types.length}</b> jenis izin khusus: ${wiz.types.map(k=>`<span class="chip">${TYPES[k].nama}</span>`).join(' ')||'-'}, <b>${wiz.jsea.filter(r=>r.tahap.trim()).length}</b> tahapan JSEA.</p><p class="note">Dengan mengirim, kontraktor menyatakan data benar dan telah menyetujui dan bersedia mematuhi Peraturan LK3 Kontraktor TJFI (<a href="#/peraturan" target="_blank" rel="noopener">baca kembali</a>). Pilihan T/A memerlukan alasan yang akan dicatat bersama uraian pekerjaan. Pekerjaan hanya boleh dimulai setelah permit disetujui, masa berlaku aktif, serta kondisi lapangan dan pengendalian risiko diverifikasi.</p><div class="hp" aria-hidden="true"><label>Website<input id="hp" tabindex="-1" autocomplete="off"></label></div>`}
-function dl(g){const r=[['Kontraktor',g.kontraktor],['Judul kerja',g.judul],['Plant',g.plant],['Lokasi',g.lokasi],['Dept. pemberi kerja',g.dept],['PIC TJFI',`${g.picTjfi||''} ${g.telpTjfi||''}`],['PIC kontraktor',`${g.picKon||''} ${g.telpKon||''}`],['Pengawas K3 kontraktor',`${g.pengawasKon||''} ${g.telpPengawas||''}`],['Jumlah pekerja',g.jumlah],['Periode',`${fmt(g.mulai)} s/d ${fmt(g.selesai)}`]];return `<dl class="dl">${r.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(String(b||'').trim())||'-'}</dd></div>`).join('')}</dl>`}
+function dl(g){const r=[['Kontraktor',g.kontraktor],['Judul kerja',g.judul],['Plant',g.plant],['Lokasi',g.lokasi],['Dept. pemberi kerja',g.dept],['PIC TJFI',`${g.picTjfi||''} ${g.telpTjfi||''}`],['PIC kontraktor',`${g.picKon||''} ${g.telpKon||''}`],['Pengawas K3 kontraktor',`${g.pengawasKon||''} ${g.telpPengawas||''}`],['Jumlah pekerja',g.jumlah],['Periode',perText(g)]];return `<dl class="dl">${r.map(([a,b])=>`<div><dt>${a}</dt><dd>${esc(String(b||'').trim())||'-'}</dd></div>`).join('')}</dl>`}
 function validate(){
  const g=wiz.general;
  if(wstep===0){
@@ -816,9 +837,7 @@ function validate(){
   if(g.dept!=='HSE'&&!departmentsForPlant(g.plant).includes(g.dept==='HRGA'?'HRGA & IT':g.dept))return 'Departemen tidak sesuai dengan plant yang dipilih.';
   if(!g.picTjfi.trim())return 'Isi PIC PT TJForge Indonesia yang bertanggung jawab.';
   if(!g.telpTjfi.trim()||!g.telpKon.trim())return 'Isi nomor kontak PIC TJForge dan PIC kontraktor.';
-  if(!g.mulai||!g.selesai)return 'Isi tanggal mulai dan selesai.';
-  if(g.mulai<todayJ())return 'Tanggal mulai tidak boleh sebelum hari ini.';
-  if(g.selesai<g.mulai)return 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
+  ensurePer(g);{const pe=perError(g.periode,true);if(pe)return pe;syncPer(g)}
  }
  if(wstep===1){
   const n=syncWorkers();if(!n)return 'Isi jumlah pekerja (1 sampai 500) di langkah 1 terlebih dahulu.';
@@ -866,7 +885,7 @@ async function pageStatus(id){
   if(stErr)out=`<p class="err">${esc(stErr)}</p>`;
   if(r){
    const alasan=r.log.filter(l=>l.ket&&['Ditolak','Dikembalikan'].includes(r.status)&&/Menolak|Mengembalikan/.test(l.aksi));
-   out=`<p><b>${esc(r.general.judul)}</b><br>${esc(r.general.kontraktor)} · ${esc(r.general.plant)} · ${esc(r.general.lokasi)} · ${fmt(r.general.mulai)} s/d ${fmt(r.general.selesai)}</p>${flowHtml(r.eff)}<p>${pill(r.eff)}</p>
+   out=`<p><b>${esc(r.general.judul)}</b><br>${esc(r.general.kontraktor)} · ${esc(r.general.plant)} · ${esc(r.general.lokasi)} · ${perText(r.general)}</p>${flowHtml(r.eff)}<p>${pill(r.eff)}</p>
    ${alasan.map(l=>`<p class="err">Alasan ${l.aksi==='Menolak'?'penolakan':'pengembalian'}: ${esc(l.ket)}</p>`).join('')}
    ${r.canRevise?`<div class="panel" style="margin-top:10px"><b>Perbaiki dan ajukan ulang</b><div class="note" style="margin:4px 0 8px">Data pengajuan akan terisi otomatis, Anda hanya mengubah yang salah. Masukkan kode revisi yang Anda terima saat mengajukan.</div><label class="f" style="max-width:300px">Kode revisi<input id="revk" autocomplete="off" placeholder="XXXX-XXXX" value="${esc(((revStore.get()[r.id]||'')).replace(/^(.{4})(.+)$/,'$1-$2'))}"></label><div class="actions"><button class="btn primary" data-act="revstart" data-id="${esc(r.id)}">Perbaiki dan ajukan ulang</button></div></div>`:''}
    ${r.revisiKe?`<p class="note">Permit ini sudah diajukan ulang sebagai <a href="#/status/${encodeURIComponent(r.revisiKe)}"><b>${esc(r.revisiKe)}</b></a>.</p>`:''}${r.revisiDari?`<p class="note">Permit ini adalah revisi dari ${esc(r.revisiDari)}.</p>`:''}
@@ -903,7 +922,7 @@ function sheetHtml(p){
  const sh=s.hse?`<div class="sigrow"><img class="hse-stamp" alt="Stempel HSE PT TJForge Indonesia" src="${HSESTAMP}"><div class="stamp"><b>DISETUJUI</b><span>HSE · PT TJ FORGE INDONESIA</span><span>${fmtDT(s.hse.waktu)}</span><span>${esc(p.id)}</span></div>${okImg?`<img alt="Tanda tangan ${esc(s.hse.nama)}" src="${s.hse.ttd}">`:''}</div><div style="margin-top:6px"><b>${esc(s.hse.nama)}</b><br>${esc(s.hse.jab)}<br>Kode verifikasi: <span class="mono">${esc(s.hse.kode)}</span></div>`:'<p>Belum ditandatangani.</p>';
  return `<article class="sheet" aria-label="Lembar izin kerja ${esc(p.id)}">
   <h1>SURAT IZIN KERJA KONTRAKTOR</h1><div class="sub">PT TJ FORGE INDONESIA · Work Permit</div>
-  <div class="sh-head"><div class="sh-info"><div><b class="mono">${esc(p.id)}</b></div><div>Status saat dicetak: <b>${esc(p.eff)}</b></div><div>Berlaku: <b>${fmt(g.mulai)} s/d ${fmt(g.selesai)}</b></div></div><div class="sh-qr">${qrSvg(baseUrl()+'#/status/'+encodeURIComponent(p.id))}<div>Scan untuk cek status terbaru</div></div></div>
+  <div class="sh-head"><div class="sh-info"><div><b class="mono">${esc(p.id)}</b></div><div>Status saat dicetak: <b>${esc(p.eff)}</b></div><div>Berlaku: <b>${perText(g)}</b></div></div><div class="sh-qr">${qrSvg(baseUrl()+'#/status/'+encodeURIComponent(p.id))}<div>Scan untuk cek status terbaru</div></div></div>
   <h3>Data kerja</h3>${dl(g)}${g.keterangan?`<p style="margin:6px 0 0">Keterangan: ${esc(g.keterangan)}</p>`:''}
   <h3>Daftar pekerja</h3>${wk}
   ${types}${gas}
@@ -1011,15 +1030,16 @@ function calList(){
  const q=calF.q.trim().toLowerCase();
  return S.list.filter(p=>cOk(p)&&(!calF.plant||(p.general.plant||'').includes(calF.plant))&&(!calF.stat||p.eff===calF.stat)&&(!calF.jenis||(p.types||[]).includes(calF.jenis))&&(calShowDone||p.eff!=='Selesai')&&(!q||[p.id,p.general.kontraktor,p.general.judul,p.general.lokasi].join(' ').toLowerCase().includes(q)));
 }
-function calConf(p){return S.list.filter(o=>o.id!==p.id&&cOk(o)&&CAL_LIVE.includes(o.eff)&&CAL_LIVE.includes(p.eff)&&o.general.plant===p.general.plant&&(o.general.lokasi||'').trim().toLowerCase()===(p.general.lokasi||'').trim().toLowerCase()&&o.general.mulai<=p.general.selesai&&p.general.mulai<=o.general.selesai)}
+const calOver=(a,b)=>perList(a.general).some(x=>perList(b.general).some(y=>x.mulai<=y.selesai&&y.mulai<=x.selesai));
+function calConf(p){return S.list.filter(o=>o.id!==p.id&&cOk(o)&&CAL_LIVE.includes(o.eff)&&CAL_LIVE.includes(p.eff)&&o.general.plant===p.general.plant&&(o.general.lokasi||'').trim().toLowerCase()===(p.general.lokasi||'').trim().toLowerCase()&&calOver(o,p))}
 const calLbl=p=>(calConf(p).length?'⚠ ':'')+esc(p.general.kontraktor)+' — '+esc(p.general.judul);
 function calMonth(){
- const first=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),dim=new Date(Date.UTC(calY,calM+1,0)).getUTCDate(),dow=(new Date(first*864e5).getUTCDay()+6)%7,start=first-dow,weeks=Math.ceil((dim+dow)/7),L=calList(),T=cDay(todayJ());
+ const first=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),dim=new Date(Date.UTC(calY,calM+1,0)).getUTCDate(),dow=(new Date(first*864e5).getUTCDay()+6)%7,start=first-dow,weeks=Math.ceil((dim+dow)/7),L=calList(),T=cDay(todayJ()),E=L.flatMap(p=>perList(p.general).map(r=>({p,m:r.mulai,s:r.selesai})));
  let h='<div class="cal-dow">'+['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(x=>`<div>${x}</div>`).join('')+'</div>';
  for(let w=0;w<weeks;w++){const ws=start+w*7,we=ws+6,lanes=[],pl=[];
-  L.filter(p=>cDay(p.general.mulai)<=we&&cDay(p.general.selesai)>=ws).sort((a,b)=>cDay(a.general.mulai)-cDay(b.general.mulai)||cDay(b.general.selesai)-cDay(a.general.selesai)).forEach(p=>{const a=Math.max(cDay(p.general.mulai),ws)-ws,b=Math.min(cDay(p.general.selesai),we)-ws;let l=0;while(lanes[l]!==undefined&&lanes[l]>=a)l++;lanes[l]=b;pl.push({p,a,b,l})});
+  E.filter(x=>cDay(x.m)<=we&&cDay(x.s)>=ws).sort((a,b)=>cDay(a.m)-cDay(b.m)||cDay(b.s)-cDay(a.s)).forEach(x=>{const p=x.p,a=Math.max(cDay(x.m),ws)-ws,b=Math.min(cDay(x.s),we)-ws;let l=0;while(lanes[l]!==undefined&&lanes[l]>=a)l++;lanes[l]=b;pl.push({p,x,a,b,l})});
   h+=`<div class="cal-week" style="height:${30+Math.max(lanes.length,2)*23+6}px"><div class="cal-cells">`+[...Array(7)].map((_,i)=>{const d=ws+i,dt=new Date(d*864e5);return `<div class="cal-cell ${dt.getUTCMonth()!==calM?'off ':''}${i>4?'we ':''}${d===T?'today':''}"><b>${dt.getUTCDate()}</b></div>`}).join('')+'</div>';
-  pl.forEach(({p,a,b,l})=>{h+=`<div class="cal-ev ${cDay(p.general.mulai)<ws+a?'cl':''} ${cDay(p.general.selesai)>ws+b?'cr':''} ${calSel===p.id?'sel':''}" style="left:calc(${a/7*100}% + 2px);width:calc(${(b-a+1)/7*100}% - 4px);top:${28+l*23}px;background:${CAL_COL[p.eff]||'#888'}" data-act="calpick" data-id="${esc(p.id)}" title="${esc(p.id)}">${calLbl(p)}</div>`});
+  pl.forEach(({p,x,a,b,l})=>{h+=`<div class="cal-ev ${cDay(x.m)<ws+a?'cl':''} ${cDay(x.s)>ws+b?'cr':''} ${calSel===p.id?'sel':''}" style="left:calc(${a/7*100}% + 2px);width:calc(${(b-a+1)/7*100}% - 4px);top:${28+l*23}px;background:${CAL_COL[p.eff]||'#888'}" data-act="calpick" data-id="${esc(p.id)}" title="${esc(p.id)}">${calLbl(p)}</div>`});
   h+='</div>'}
  return h;
 }
@@ -1032,17 +1052,17 @@ function calGantt(){
  let g=null;
  L.forEach(p=>{const pl=p.general.plant||'-';if(pl!==g){g=pl;h+=`<div class="cal-gl grp" style="grid-column:1/-1">${esc(g)}</div>`}
   h+=`<div class="cal-gl" data-act="calpick" data-id="${esc(p.id)}">${calLbl(p)}<small>${esc(p.general.lokasi)} · ${(p.types||[]).map(k=>esc(TYPES[k]?TYPES[k].nama.replace('Izin ',''):k)).join(', ')}</small></div>`;
-  const a=Math.max(cDay(p.general.mulai),f)-f,b=Math.min(cDay(p.general.selesai),f+n-1)-f;
-  for(let i=0;i<n;i++){const d=f+i,w=(new Date(d*864e5).getUTCDay()+6)%7;h+=`<div class="cal-gc ${w>4?'we':''} ${d===T?'today':''}">${i===a?`<div class="cal-gb ${calSel===p.id?'sel':''}" style="width:calc(${(b-a+1)*100}% - 4px);left:2px;background:${CAL_COL[p.eff]||'#888'}" data-act="calpick" data-id="${esc(p.id)}">${esc(p.eff)} · ${fmt(p.general.mulai).slice(0,6)}–${fmt(p.general.selesai).slice(0,6)}</div>`:''}</div>`}});
+  const sg=perList(p.general).filter(r=>cDay(r.mulai)<=f+n-1&&cDay(r.selesai)>=f).map(r=>({a:Math.max(cDay(r.mulai),f)-f,b:Math.min(cDay(r.selesai),f+n-1)-f,r}));
+  for(let i=0;i<n;i++){const d=f+i,w=(new Date(d*864e5).getUTCDay()+6)%7,q=sg.find(z=>z.a===i);h+=`<div class="cal-gc ${w>4?'we':''} ${d===T?'today':''}">${q?`<div class="cal-gb ${calSel===p.id?'sel':''}" style="width:calc(${(q.b-q.a+1)*100}% - 4px);left:2px;background:${CAL_COL[p.eff]||'#888'}" data-act="calpick" data-id="${esc(p.id)}">${esc(p.eff)} · ${fmt(q.r.mulai).slice(0,6)}–${fmt(q.r.selesai).slice(0,6)}</div>`:''}</div>`}});
  return h+'</div></div>';
 }
 function calSide(){
  const p=S.list.find(x=>x.id===calSel);
  if(!p)return '<h3>Detail izin</h3><p class="note">Klik salah satu bar untuk melihat detail jadwal.</p>';
- const g=p.general,c=calConf(p),days=cDay(g.selesai)-cDay(g.mulai)+1;
+ const g=p.general,c=calConf(p),pl=perList(g),days=pl.reduce((s,r)=>s+cDay(r.selesai)-cDay(r.mulai)+1,0);
  return `<h3>${esc(g.judul)}</h3><span class="pill s-${esc(p.eff)}">${esc(p.eff)}</span> <span class="note" style="font-family:var(--mono)">${esc(p.id)}</span>
- <dl class="cal-dl"><dt>Kontraktor</dt><dd>${esc(g.kontraktor)}</dd><dt>Periode</dt><dd>${fmt(g.mulai)}${g.mulai!==g.selesai?' → '+fmt(g.selesai):''}<br><small class="note">${days} hari</small></dd><dt>Lokasi</dt><dd>${esc(g.lokasi)} (${esc(g.plant)})</dd><dt>Dept. pemberi</dt><dd>${esc(g.dept||'-')}</dd>${g.jumlah?`<dt>Pekerja</dt><dd>${esc(g.jumlah)} orang</dd>`:''}<dt>Jenis izin</dt><dd>${(p.types||[]).map(k=>`<span class="chip">${esc(TYPES[k]?TYPES[k].nama:k)}</span>`).join('')}</dd></dl>
- ${c.length?`<div class="alert-danger">⚠ Jadwal bertumpuk di lokasi yang sama dengan:<br>${c.map(o=>`• ${esc(o.general.kontraktor)}${o.general.dept?' — '+esc(o.general.dept):''} (${(o.types||[]).map(k=>esc(TYPES[k]?TYPES[k].nama.replace('Izin ',''):k)).join(', ')}) ${fmt(o.general.mulai)}–${fmt(o.general.selesai)}`).join('<br>')}<br>Pastikan pekerjaan tidak saling membahayakan.</div>`:''}
+ <dl class="cal-dl"><dt>Kontraktor</dt><dd>${esc(g.kontraktor)}</dd><dt>Periode</dt><dd>${pl.map(r=>fmt(r.mulai)+(r.mulai!==r.selesai?' → '+fmt(r.selesai):'')).join('<br>')}<br><small class="note">${days} hari${pl.length>1?' ('+pl.length+' periode)':''}</small></dd><dt>Lokasi</dt><dd>${esc(g.lokasi)} (${esc(g.plant)})</dd><dt>Dept. pemberi</dt><dd>${esc(g.dept||'-')}</dd>${g.jumlah?`<dt>Pekerja</dt><dd>${esc(g.jumlah)} orang</dd>`:''}<dt>Jenis izin</dt><dd>${(p.types||[]).map(k=>`<span class="chip">${esc(TYPES[k]?TYPES[k].nama:k)}</span>`).join('')}</dd></dl>
+ ${c.length?`<div class="alert-danger">⚠ Jadwal bertumpuk di lokasi yang sama dengan:<br>${c.map(o=>`• ${esc(o.general.kontraktor)}${o.general.dept?' — '+esc(o.general.dept):''} (${(o.types||[]).map(k=>esc(TYPES[k]?TYPES[k].nama.replace('Izin ',''):k)).join(', ')}) ${perList(o.general).map(r=>fmt(r.mulai)+'–'+fmt(r.selesai)).join(', ')}`).join('<br>')}<br>Pastikan pekerjaan tidak saling membahayakan.</div>`:''}
  <div class="actions" style="margin-top:10px"><button class="btn primary sm" data-act="nav" data-to="#/app/permit/${encodeURIComponent(p.id)}">Buka permit</button></div>`;
 }
 function calDraw(){
@@ -1105,6 +1125,7 @@ function syncWizChecklist(){
  });
  if(changed.length)setTimeout(()=>toast('Checklist '+changed.join(', ')+' diperbarui HSE. Jawab ulang butir checklist-nya.'),300);
 }
+let editF=null;
 let clSel='api',clDraftItems=null,clNote='';
 const clBaseItems=()=>curItems(clSel).slice();
 const clDirty=()=>clDraftItems&&JSON.stringify(clDraftItems)!==JSON.stringify(clBaseItems());
@@ -1152,8 +1173,20 @@ async function pageChecklist(){
  });
 }
 const dlBtn=p=>canDl(p)?`<button class="btn primary" data-act="nav" data-to="#/app/lembar/${encodeURIComponent(p.id)}">Unduh PDF</button>`:(['Diajukan','Diketahui'].includes(p.status)?`<button class="btn" disabled title="Tersedia setelah HSE menyetujui">Unduh PDF</button>`:'');
+function editFormHtml(p){
+ const f=editF,ed=(k,l,t)=>`<label class="f">${l}<input data-ctx="ed" data-bind="${k}" type="${t||'text'}" value="${esc(f[k])}"></label>`;
+ return `<div class="alatbox"><p class="note" style="margin:0 0 10px">Hanya data penunjuk dan jadwal yang dapat diubah, dan hanya sebelum permit disetujui. Checklist, pekerja, dan dokumen tetap hanya bisa diubah kontraktor lewat revisi. Perubahan tercatat di riwayat dan log sistem.</p>
+ <div class="grid"><label class="f">Plant<select data-ctx="ed" data-bind="plant" data-rr="1"><option value="">Pilih plant</option>${PLANTS.map(d=>`<option ${f.plant===d?'selected':''}>${d}</option>`).join('')}</select></label>
+ <label class="f">Dept. pemberi kerja<select data-ctx="ed" data-bind="dept">${deptSelectHtml(f.plant,f.dept,true)}</select></label>
+ ${ed('lokasi','Lokasi / area kerja')}${ed('picTjfi','PIC PT TJFI')}${ed('telpTjfi','Telepon PIC TJFI','tel')}
+ ${perRowsHtml('ed',f.periode,'periode.','edperadd','edperdel')}
+ <label class="f wide">Alasan perubahan (wajib)<input data-ctx="ed" data-bind="alasan" maxlength="200" value="${esc(f.alasan)}" placeholder="Contoh: kontraktor salah memilih Dept. pemberi kerja"></label></div>
+ ${p.status==='Diketahui'?'<p class="note" style="margin-top:8px">Jika Dept. pemberi kerja diganti, status kembali ke Diajukan agar departemen yang baru mengetahui permit ini.</p>':''}
+ <div class="actions" style="margin-top:10px"><button class="btn primary" data-act="editsave">Simpan perubahan</button><button class="btn" data-act="editcancel">Batal</button></div></div>`;
+}
 async function pageDetail(id){
  loading();
+ if(editF&&editF.id!==id)editF=null;
  S.cur=(await api('get',{id})).permit;
  draw(()=>{
   const p=S.cur,e=p.eff,isH=S.user.role==='HSE',g=p.general;
@@ -1166,7 +1199,7 @@ async function pageDetail(id){
   app.innerHTML=`<button class="back" data-act="nav" data-to="#/app">&larr; Kembali ke daftar</button>
   <div class="panel"><div style="display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center"><div><div style="font-family:var(--mono);color:var(--muted)">${esc(p.id)}</div><h2>${esc(g.judul)}</h2>${p.revisiDari?`<div class="note">Revisi dari ${esc(p.revisiDari)}</div>`:''}${p.revisiKe?`<div class="note">Telah diajukan ulang sebagai ${esc(p.revisiKe)}</div>`:''}</div><span style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap">${dlBtn(p)}${pill(e)}</span></div>${flowHtml(e)}${e==='Aktif'?'<p class="note">Lembar izin wajib ditempel di area kerja.</p>':''}${e==='Kedaluwarsa'?'<p class="note" style="color:var(--bad)">Masa berlaku telah lewat: pekerjaan tidak boleh dilanjutkan. HSE harus meninjau dan menutup/menerbitkan izin baru sesuai SOP.</p>':''}</div>
   ${act?`<div class="panel">${act}</div>`:''}
-  <div class="panel"><h3 style="margin-bottom:10px">Data kerja</h3>${dl(g)}${g.keterangan?`<p style="margin:12px 0 0"><span class="note">Keterangan:</span> ${esc(g.keterangan)}</p>`:''}</div>
+  <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h3>Data kerja</h3>${isH&&['Diajukan','Diketahui'].includes(p.status)&&!(editF&&editF.id===p.id)?'<button class="btn sm" data-act="editopen">Ubah data</button>':''}</div>${editF&&editF.id===p.id&&isH?editFormHtml(p):dl(g)}${g.keterangan?`<p style="margin:12px 0 0"><span class="note">Keterangan:</span> ${esc(g.keterangan)}</p>`:''}</div>
   <div class="panel"><h3 style="margin-bottom:10px">Pekerja</h3><div class="tablewrap"><table><thead><tr><th>No</th><th>Nama</th><th>Unit kerja</th><th>No. identitas</th></tr></thead><tbody>${p.workers.map((w,i)=>`<tr><td class="n">${i+1}</td><td>${esc(w.nama)}</td><td>${esc(w.unit)}</td><td>${idLabel(w)}</td></tr>`).join('')}</tbody></table></div></div>
   ${p.types.map(k=>`<div class="panel">${typeSection(k,p,false)}</div>`).join('')}
   ${gas}
@@ -1516,7 +1549,7 @@ const ACT={
   const id=b.dataset.id,kode=String(($('#revk')||{}).value||'').trim();if(!kode){toast('Masukkan kode revisi.');return}
   try{const r=await api('revisi_get',{id,kode},false),d=r.data;
    const w=newDraft();w.general=Object.assign(w.general,d.general);w.general.jumlah=String(d.general.jumlah||d.workers.length);
-   if(w.general.mulai<todayJ())w.general.mulai=addDays(1);if(w.general.selesai<w.general.mulai)w.general.selesai=w.general.mulai;
+   fixPer(w.general);
    w.workers=d.workers.map(x=>({nama:x.nama||'',unit:x.unit||'',idt:x.idt||'',idn:x.idn||''}));w.types=d.types||[];w.checks=d.checks||{};w.cver={};(w.types||[]).forEach(k=>{w.cver[k]=permVer(d,k)});w.apd=d.apd||{};w.jsea=(d.jsea&&d.jsea.length?d.jsea:w.jsea);w.alat=(d.desc&&d.desc._alat)||null;w.foto={};
    const MK='\n\nALASAN T/A (wajib diverifikasi HSE):\n';w.desc={};w.taReasons={};
    for(const k of w.types){const t=String((d.desc||{})[k]||''),i=t.indexOf(MK);w.desc[k]=i<0?t:t.slice(0,i);
@@ -1525,6 +1558,31 @@ const ACT={
   }catch(e){toast(e.message)}
  },
  resetdraft:()=>{if(!confirm('Hapus draf lokal dan mulai ulang formulir?'))return;ls.del('wp-draft');wiz=newDraft();wstep=0;wizErr='';toast('Draf lokal dihapus.');current()},
+ peradd:()=>{const g=wiz.general;ensurePer(g);if(g.periode.length>=PER_MAX)return;const l=g.periode[g.periode.length-1],n=l.selesai?cIso(cDay(l.selesai)+1):addDays(1);g.periode.push({mulai:n,selesai:n});syncPer(g);saveDraft();current()},
+ perdel:b=>{const g=wiz.general;g.periode.splice(+b.dataset.i,1);syncPer(g);saveDraft();current()},
+ editopen:()=>{const g=S.cur.general;editF={id:S.cur.id,plant:g.plant,dept:g.dept,lokasi:g.lokasi,picTjfi:g.picTjfi,telpTjfi:g.telpTjfi,periode:perList(g).map(r=>({mulai:r.mulai,selesai:r.selesai})),alasan:''};current()},
+ editcancel:()=>{editF=null;current()},
+ edperadd:()=>{if(editF.periode.length>=PER_MAX)return;const l=editF.periode[editF.periode.length-1],n=l&&l.selesai?cIso(cDay(l.selesai)+1):addDays(1);editF.periode.push({mulai:n,selesai:n});current()},
+ edperdel:b=>{editF.periode.splice(+b.dataset.i,1);current()},
+ editsave:async()=>{
+  const f=editF,g=S.cur.general;
+  for(const [k,l] of [['plant','plant'],['dept','Dept. pemberi kerja'],['lokasi','lokasi'],['picTjfi','PIC TJFI'],['telpTjfi','telepon PIC TJFI']])if(!String(f[k]||'').trim()){toast('Isi '+l+' terlebih dahulu.');return}
+  const pe=perError(f.periode,false);if(pe){toast(pe);return}
+  if(!String(f.alasan||'').trim()){toast('Isi alasan perubahan data.');return}
+  const ch=[];
+  if(f.plant!==g.plant)ch.push('Plant: '+g.plant+' → '+f.plant);
+  if(f.dept!==g.dept)ch.push('Dept. pemberi kerja: '+g.dept+' → '+f.dept);
+  if(f.lokasi.trim()!==g.lokasi)ch.push('Lokasi: '+g.lokasi+' → '+f.lokasi.trim());
+  if(f.picTjfi.trim()!==g.picTjfi)ch.push('PIC TJFI: '+g.picTjfi+' → '+f.picTjfi.trim());
+  if(f.telpTjfi.trim()!==g.telpTjfi)ch.push('Telepon PIC TJFI berubah');
+  if(JSON.stringify(perList(g))!==JSON.stringify(f.periode.slice().sort((a,b)=>a.mulai<b.mulai?-1:1)))ch.push('Periode: '+perText(g)+' → '+perText({periode:f.periode.slice().sort((a,b)=>a.mulai<b.mulai?-1:1)}));
+  if(!ch.length){toast('Tidak ada perubahan data.');return}
+  const reset=f.dept!==g.dept&&S.cur.status==='Diketahui'?'\n\nPermit akan kembali ke status Diajukan agar Dept. pemberi kerja yang baru mengetahuinya.':'';
+  if(!confirm('Simpan perubahan pada permit '+S.cur.id+'?\n\n'+ch.join('\n')+reset))return;
+  try{const r=await api('edit',{id:S.cur.id,alasan:f.alasan,data:{plant:f.plant,dept:f.dept,lokasi:f.lokasi,picTjfi:f.picTjfi,telpTjfi:f.telpTjfi,periode:f.periode}});
+   S.cur=r.permit;editF=null;toast('Data permit diperbarui.');current()}
+  catch(e){toast(e.message)}
+ },
  do:b=>doAct(b.dataset.a),
  sigpick:()=>{const f=$('#sigfile');if(!f)return;f.value='';f.onchange=async()=>{const m=$('#padmsg');m.textContent='';try{const u=await sigFromImage(f.files[0]);window.__sigPending=u;$('#sigprev').innerHTML=`<div style="margin:10px 0;padding:10px;border:1px dashed #9aa5b1;border-radius:10px;background:#fff"><div class="note" style="margin-bottom:6px">Pratinjau tanda tangan (latar transparan):</div><img id="sigimg" src="${u}" alt="Pratinjau tanda tangan" style="max-width:100%;height:90px"><div class="actions" style="margin-top:8px"><button class="btn primary" data-act="sigsave">Simpan gambar ini</button></div></div>`}catch(e){m.textContent=e.message}};f.click()},
  sigsave:async()=>{const u=window.__sigPending;if(!u)return;try{await api('ttd_save',{ttd:u});S.user.hasTtd=true;ls.set('wp-user',JSON.stringify(S.user));window.__sigPending=null;toast('Tanda tangan disimpan.');pageProfil()}catch(e){$('#padmsg').textContent=e.message}},
@@ -1536,7 +1594,7 @@ const ACT={
  },
  padremove:async()=>{try{await api('ttd_save',{ttd:''});S.user.hasTtd=false;ls.set('wp-user',JSON.stringify(S.user));toast('Tanda tangan dihapus.');pageProfil()}catch(e){toast(e.message)}}
 };
-const CTX={wiz:()=>wiz,fl:()=>fl,acc:()=>accForm,st:{get q(){return stQ},set q(v){stQ=v}}};
+const CTX={ed:()=>editF,wiz:()=>wiz,fl:()=>fl,acc:()=>accForm,st:{get q(){return stQ},set q(v){stQ=v}}};
 app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled){e.preventDefault();const f=ACT[b.dataset.act];if(f)f(b,e)}});
 top_.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b){const f=ACT[b.dataset.act];if(f)f(b,e)}});
 app.addEventListener('input',e=>{
@@ -1546,8 +1604,10 @@ app.addEventListener('input',e=>{
  setPath(obj,t.dataset.bind,t.value);
  if(t.dataset.ctx==='wiz'){
    if(t.dataset.bind==='general.plant'){const g=wiz.general;if(!departmentsForPlant(g.plant).includes(g.dept))g.dept='';rerender()}
+   if(t.dataset.bind.startsWith('general.periode.'))syncPer(wiz.general);
    saveDraft();
   }
+ if(t.dataset.ctx==='ed'&&t.dataset.bind==='plant'&&!departmentsForPlant(editF.plant).includes(editF.dept==='HRGA'?'HRGA & IT':editF.dept)&&editF.dept!=='HSE')editF.dept='';
  if(t.dataset.bind==='role'&&t.dataset.ctx==='acc'&&t.value==='HSE'){accForm.dept='';accForm.plant=''}
  if(t.dataset.bind==='plant'&&t.dataset.ctx==='acc'&&!departmentsForPlant(t.value).includes(accForm.dept))accForm.dept='';
  if(t.dataset.rr)rerender();
