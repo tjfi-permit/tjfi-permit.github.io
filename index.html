@@ -260,6 +260,13 @@ a.lp-card:hover{transform:translateY(-4px);border-color:#FFD09A;box-shadow:0 16p
 
 /* ==== Editor checklist ==== */
 .cl-row{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:start;margin-bottom:8px}
+.fthumb{display:inline-flex;flex-direction:column;align-items:center;gap:3px;width:104px;min-height:84px;margin:0 8px 8px 0;padding:4px;border:1px solid var(--line,#d9e0e8);border-radius:10px;background:#fff;cursor:zoom-in;font:inherit;vertical-align:top}
+.fthumb img{width:94px;height:72px;object-fit:cover;border-radius:6px;display:block}.fthumb small{font-size:11.5px;color:var(--muted)}.fthumb:hover{border-color:var(--accent,#f58220)}
+.flb{position:fixed;inset:0;z-index:10000;background:rgba(10,18,28,.9);display:flex;flex-direction:column;padding:12px}
+.flb-top{display:flex;justify-content:space-between;align-items:center;color:#fff;margin-bottom:8px}
+.flb-body{flex:1;min-height:0;display:flex;align-items:center;gap:8px}.flb-img{flex:1;height:100%;display:flex;align-items:center;justify-content:center;min-width:0}
+.flb-img img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
+.flb-nav{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:50%;width:44px;height:44px;font-size:28px;cursor:pointer;flex:none}
 .per-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:8px;flex-wrap:wrap}.per-row .f{flex:1;min-width:150px}.per-no{font-weight:700;color:var(--muted);padding-bottom:10px;min-width:18px;text-align:right}.per-box{grid-column:1/-1}
 .cl-no{padding-top:8px;font-weight:700;color:var(--muted);text-align:right}
 .cl-row textarea{width:100%;border:1px solid var(--line,#d9e0e8);border-radius:8px;padding:8px 10px;font:inherit;resize:vertical;min-height:44px}
@@ -809,10 +816,36 @@ function fotoForm(k,p){
  <div class="fotogrid">${arr.map((f,i)=>`<div class="fotoit"><img alt="Foto ${i+1}" src="data:${f.mime};base64,${f.data}"><button type="button" class="btn ghost sm" data-act="delfoto" data-k="${k}" data-i="${i}">Hapus</button></div>`).join('')}</div>
  ${arr.length<FOTO_MAX?`<label class="f">Tambah foto<input type="file" accept="image/*" multiple data-fotoadd="1" data-k="${k}"></label>`:'<p class="note">Jumlah foto maksimal sudah tercapai.</p>'}
  <div class="note docst ${arr.length?'ok':''}">${arr.length?arr.length+' foto terlampir':'Belum ada foto.'}</div></div>`}
+const FOTO_C={};
+async function fotoUrl(id,f){
+ if(FOTO_C[f])return FOTO_C[f];
+ const r=await api('doc_get',{id,fid:f,thumb:true}),bin=atob(r.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ return FOTO_C[f]=URL.createObjectURL(new Blob([u],{type:r.mime}));
+}
+async function loadFotos(){
+ for(const el of [...document.querySelectorAll('[data-fthumb]')]){
+  if(!el.isConnected)return;
+  try{const u=await fotoUrl(el.dataset.id,el.dataset.f);if(el.isConnected)el.innerHTML=`<img src="${u}" alt="${esc(el.dataset.n)}"><small>${esc(el.dataset.n)}</small>`}
+  catch(e){if(el.isConnected)el.innerHTML='<span class="note">Gagal memuat</span>'}
+ }
+}
+let FL=null;
+function fotoLbClose(){const x=document.getElementById('flb');if(x)x.remove();FL=null}
+async function fotoLbDraw(){
+ let x=document.getElementById('flb');
+ if(!x){x=document.createElement('div');x.id='flb';x.className='flb noprint';x.setAttribute('role','dialog');x.setAttribute('aria-modal','true');x.setAttribute('aria-label','Foto lokasi');document.body.appendChild(x);x.addEventListener('click',e=>{if(e.target===x||e.target.dataset.lb==='x')fotoLbClose();else if(e.target.dataset.lb==='p')fotoLbGo(-1);else if(e.target.dataset.lb==='n')fotoLbGo(1)})}
+ const it=FL.list[FL.i];
+ x.innerHTML=`<div class="flb-top"><span>${esc(it.n)} dari ${FL.list.length}</span><button type="button" class="btn sm" data-lb="x">Tutup ✕</button></div><div class="flb-body">${FL.list.length>1?'<button type="button" class="flb-nav" data-lb="p" aria-label="Foto sebelumnya">‹</button>':''}<div class="flb-img"><span class="note" style="color:#fff">Memuat…</span></div>${FL.list.length>1?'<button type="button" class="flb-nav" data-lb="n" aria-label="Foto berikutnya">›</button>':''}</div>`;
+ const i=FL.i;
+ try{const u=await fotoUrl(it.id,it.f);if(FL&&FL.i===i){const b=x.querySelector('.flb-img');if(b)b.innerHTML=`<img src="${u}" alt="${esc(it.n)}">`}}
+ catch(e){const b=x.querySelector('.flb-img');if(b)b.innerHTML='<span class="note" style="color:#fff">Gagal memuat foto</span>'}
+}
+function fotoLbGo(d){if(!FL)return;FL.i=(FL.i+d+FL.list.length)%FL.list.length;fotoLbDraw()}
+document.addEventListener('keydown',e=>{if(!FL)return;if(e.key==='Escape')fotoLbClose();else if(e.key==='ArrowLeft')fotoLbGo(-1);else if(e.key==='ArrowRight')fotoLbGo(1)});
 function fotoView(k,p){
  const fo=(p.desc&&p.desc._foto&&p.desc._foto[k])||[];
  if(!fo.length)return '';
- return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px">Foto lokasi dan kondisi awal</div>${fo.map((f,i)=>S.token&&p.id?`<button type="button" class="btn ghost sm" style="margin:0 6px 6px 0" data-act="docview" data-id="${esc(p.id)}" data-f="${esc(f.fid)}">Foto ${i+1}</button>`:'').join('')||`<span class="chip">${fo.length} foto terlampir</span>`}</div>`}
+ return `<div style="margin-top:10px"><div class="note" style="margin-bottom:6px">Foto lokasi dan kondisi awal</div>${fo.map((f,i)=>S.token&&p.id?`<button type="button" class="fthumb" data-fthumb="1" data-act="fotoopen" data-id="${esc(p.id)}" data-f="${esc(f.fid)}" data-k="${esc(k)}" data-n="Foto ${i+1}" aria-label="Perbesar foto ${i+1}"><span class="note">Memuat…</span></button>`:'').join('')||`<span class="chip">${fo.length} foto terlampir</span>`}</div>`}
 function typeSection(k,p,edit){
  const t=TYPES[k];const its=edit?curItems(k):permItems(p,k);const ck=(p.checks&&p.checks[k])||its.map(()=>'');const ap=(p.apd&&p.apd[k])||[];
  return `<section style="margin-top:20px"><h3>${t.nama}</h3>${t.draft?'<p class="draft">Draf: isi checklist ini sedang menunggu konfirmasi HSE.</p>':''}
@@ -1211,6 +1244,7 @@ async function pageDetail(id){
   ${gas}
   <div class="panel"><h3 style="margin-bottom:10px">JSEA</h3><div class="tablewrap"><table style="min-width:900px"><thead><tr><th>No</th><th>Tahapan</th><th>PIC</th><th>Bahaya</th><th>Pengendalian</th><th>Aspek lingkungan</th><th>Pengendalian dampak</th></tr></thead><tbody>${p.jsea.map((r,i)=>`<tr><td class="n">${i+1}</td><td>${esc(r.tahap)}</td><td>${esc(r.pic)}</td><td>${esc(r.bahaya)}</td><td>${esc(r.kendali)}</td><td>${esc(r.lingk)}</td><td>${esc(r.kendaliLing)}</td></tr>`).join('')}</tbody></table></div></div>
   <div class="panel"><h3 style="margin-bottom:10px">Riwayat persetujuan</h3><ol class="log">${p.log.map(l=>`<li><time>${fmtDT(l.t)}</time><span><b>${esc(l.by)}</b>: ${esc(l.aksi)}${l.ket?` <span class="note">(${esc(l.ket)})</span>`:''}</span></li>`).join('')}</ol></div>`;
+  loadFotos();
  });
 }
 function gasPanel(p,canAdd){
@@ -1541,6 +1575,7 @@ const ACT={
  },
  addw:()=>{wiz.workers.push({nama:'',unit:'',idt:'',idn:''});saveDraft();current()},
  delfoto:b=>{const a=(wiz.foto||{})[b.dataset.k];if(a){a.splice(+b.dataset.i,1);current()}},
+ fotoopen:b=>{const l=[...document.querySelectorAll('[data-fthumb][data-k="'+b.dataset.k+'"]')].map(e=>({id:e.dataset.id,f:e.dataset.f,n:e.dataset.n}));FL={list:l,i:Math.max(0,l.findIndex(z=>z.f===b.dataset.f))};fotoLbDraw()},
  docview:async b=>{const w=window.open('','_blank');try{const r=await api('doc_get',{id:b.dataset.id,fid:b.dataset.f});const bin=atob(r.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const url=URL.createObjectURL(new Blob([u],{type:r.mime}));if(w)w.location=url;else location.href=url}catch(e){if(w)w.close();toast(e.message)}},
  addalat:b=>{const a=ensureAlat(wiz),t=b.dataset.t;if(a[t].length>=5)return toast('Maksimal 5 baris.');a[t].push(t==='unit'?{jenis:'',merk:'',kap:'',noSeri:'',skp:'',skpExp:'',inspeksi:'',doc:null}:{nama:'',jenisSio:'',noSio:'',sioExp:'',doc:null,sim:newSim()});saveDraft();current()},
  delalat:b=>{const a=ensureAlat(wiz);a[b.dataset.t].splice(+b.dataset.i,1);saveDraft();current()},
