@@ -1125,7 +1125,7 @@ function syncWizChecklist(){
  });
  if(changed.length)setTimeout(()=>toast('Checklist '+changed.join(', ')+' diperbarui HSE. Jawab ulang butir checklist-nya.'),300);
 }
-let editF=null;
+let editF=null,addF=null;
 let clSel='api',clDraftItems=null,clNote='';
 const clBaseItems=()=>curItems(clSel).slice();
 const clDirty=()=>clDraftItems&&JSON.stringify(clDraftItems)!==JSON.stringify(clBaseItems());
@@ -1173,6 +1173,12 @@ async function pageChecklist(){
  });
 }
 const dlBtn=p=>canDl(p)?`<button class="btn primary" data-act="nav" data-to="#/app/lembar/${encodeURIComponent(p.id)}">Unduh PDF</button>`:(['Diajukan','Diketahui'].includes(p.status)?`<button class="btn" disabled title="Tersedia setelah HSE menyetujui">Unduh PDF</button>`:'');
+function addFormHtml(p){
+ return `<div class="alatbox" style="margin-top:12px"><p class="note" style="margin:0 0 10px"><b>Tambah periode pelaksanaan.</b> Periode saat ini: ${esc(perText(p.general))}. Isi tanggal baru untuk pekerjaan yang sama (mulai hari ini atau sesudahnya). Setelah disimpan, permit kembali ke status <b>Diajukan</b> dan harus diketahui Dept. pemberi kerja serta disetujui HSE ulang.</p>
+ <div class="grid">${perRowsHtml('ad',addF.periode,'periode.','adperadd','adperdel')}
+ <label class="f wide">Alasan penambahan (wajib)<input data-ctx="ad" data-bind="alasan" maxlength="200" value="${esc(addF.alasan)}" placeholder="Contoh: pekerjaan yang sama dilanjutkan minggu depan"></label></div>
+ <div class="actions" style="margin-top:10px"><button class="btn primary" data-act="addsave">Simpan dan ajukan ulang</button><button class="btn" data-act="addcancel">Batal</button></div></div>`;
+}
 function editFormHtml(p){
  const f=editF,ed=(k,l,t)=>`<label class="f">${l}<input data-ctx="ed" data-bind="${k}" type="${t||'text'}" value="${esc(f[k])}"></label>`;
  return `<div class="alatbox"><p class="note" style="margin:0 0 10px">Hanya data penunjuk dan jadwal yang dapat diubah, dan hanya sebelum permit disetujui. Checklist, pekerja, dan dokumen tetap hanya bisa diubah kontraktor lewat revisi. Perubahan tercatat di riwayat dan log sistem.</p>
@@ -1186,7 +1192,7 @@ function editFormHtml(p){
 }
 async function pageDetail(id){
  loading();
- if(editF&&editF.id!==id)editF=null;
+ if(editF&&editF.id!==id)editF=null;if(addF&&addF.id!==id)addF=null;
  S.cur=(await api('get',{id})).permit;
  draw(()=>{
   const p=S.cur,e=p.eff,isH=S.user.role==='HSE',g=p.general;
@@ -1199,7 +1205,7 @@ async function pageDetail(id){
   app.innerHTML=`<button class="back" data-act="nav" data-to="#/app">&larr; Kembali ke daftar</button>
   <div class="panel"><div style="display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center"><div><div style="font-family:var(--mono);color:var(--muted)">${esc(p.id)}</div><h2>${esc(g.judul)}</h2>${p.revisiDari?`<div class="note">Revisi dari ${esc(p.revisiDari)}</div>`:''}${p.revisiKe?`<div class="note">Telah diajukan ulang sebagai ${esc(p.revisiKe)}</div>`:''}</div><span style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap">${dlBtn(p)}${pill(e)}</span></div>${flowHtml(e)}${e==='Aktif'?'<p class="note">Lembar izin wajib ditempel di area kerja.</p>':''}${e==='Kedaluwarsa'?'<p class="note" style="color:var(--bad)">Masa berlaku telah lewat: pekerjaan tidak boleh dilanjutkan. HSE harus meninjau dan menutup/menerbitkan izin baru sesuai SOP.</p>':''}</div>
   ${act?`<div class="panel">${act}</div>`:''}
-  <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h3>Data kerja</h3>${isH&&['Diajukan','Diketahui'].includes(p.status)&&!(editF&&editF.id===p.id)?'<button class="btn sm" data-act="editopen">Ubah data</button>':''}</div>${editF&&editF.id===p.id&&isH?editFormHtml(p):dl(g)}${g.keterangan?`<p style="margin:12px 0 0"><span class="note">Keterangan:</span> ${esc(g.keterangan)}</p>`:''}</div>
+  <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px"><h3>Data kerja</h3>${isH&&['Diajukan','Diketahui'].includes(p.status)&&!(editF&&editF.id===p.id)?'<button class="btn sm" data-act="editopen">Ubah data</button>':''}${isH&&['Disetujui','Selesai'].includes(p.status)&&!(addF&&addF.id===p.id)?'<button class="btn sm" data-act="addopen">Tambah periode</button>':''}</div>${editF&&editF.id===p.id&&isH?editFormHtml(p):dl(g)}${addF&&addF.id===p.id&&isH?addFormHtml(p):''}${g.keterangan?`<p style="margin:12px 0 0"><span class="note">Keterangan:</span> ${esc(g.keterangan)}</p>`:''}</div>
   <div class="panel"><h3 style="margin-bottom:10px">Pekerja</h3><div class="tablewrap"><table><thead><tr><th>No</th><th>Nama</th><th>Unit kerja</th><th>No. identitas</th></tr></thead><tbody>${p.workers.map((w,i)=>`<tr><td class="n">${i+1}</td><td>${esc(w.nama)}</td><td>${esc(w.unit)}</td><td>${idLabel(w)}</td></tr>`).join('')}</tbody></table></div></div>
   ${p.types.map(k=>`<div class="panel">${typeSection(k,p,false)}</div>`).join('')}
   ${gas}
@@ -1560,6 +1566,19 @@ const ACT={
  resetdraft:()=>{if(!confirm('Hapus draf lokal dan mulai ulang formulir?'))return;ls.del('wp-draft');wiz=newDraft();wstep=0;wizErr='';toast('Draf lokal dihapus.');current()},
  peradd:()=>{const g=wiz.general;ensurePer(g);if(g.periode.length>=PER_MAX)return;const l=g.periode[g.periode.length-1],n=l.selesai?cIso(cDay(l.selesai)+1):addDays(1);g.periode.push({mulai:n,selesai:n});syncPer(g);saveDraft();current()},
  perdel:b=>{const g=wiz.general;g.periode.splice(+b.dataset.i,1);syncPer(g);saveDraft();current()},
+ addopen:()=>{const n=addDays(1);addF={id:S.cur.id,periode:[{mulai:n,selesai:n}],alasan:''};current()},
+ addcancel:()=>{addF=null;current()},
+ adperadd:()=>{if(addF.periode.length>=PER_MAX)return;const l=addF.periode[addF.periode.length-1],n=l&&l.selesai?cIso(cDay(l.selesai)+1):addDays(1);addF.periode.push({mulai:n,selesai:n});current()},
+ adperdel:b=>{addF.periode.splice(+b.dataset.i,1);current()},
+ addsave:async()=>{
+  const pe=perError(addF.periode,true);if(pe){toast(pe);return}
+  if(!String(addF.alasan||'').trim()){toast('Isi alasan penambahan periode.');return}
+  const all=perList(S.cur.general).concat(addF.periode),pe2=perError(all,false);if(pe2){toast(pe2);return}
+  if(all.length>PER_MAX){toast('Periode pelaksanaan maksimal '+PER_MAX+'.');return}
+  if(!confirm('Tambah periode pada permit '+S.cur.id+'?\n\n'+perText({periode:addF.periode})+'\n\nPermit akan kembali ke status Diajukan dan harus diketahui serta disetujui ulang.'))return;
+  try{const r=await api('addper',{id:S.cur.id,alasan:addF.alasan,periode:addF.periode});S.cur=r.permit;addF=null;toast('Periode ditambahkan. Permit diajukan ulang.');current()}
+  catch(e){toast(e.message)}
+ },
  editopen:()=>{const g=S.cur.general;editF={id:S.cur.id,plant:g.plant,dept:g.dept,lokasi:g.lokasi,picTjfi:g.picTjfi,telpTjfi:g.telpTjfi,periode:perList(g).map(r=>({mulai:r.mulai,selesai:r.selesai})),alasan:''};current()},
  editcancel:()=>{editF=null;current()},
  edperadd:()=>{if(editF.periode.length>=PER_MAX)return;const l=editF.periode[editF.periode.length-1],n=l&&l.selesai?cIso(cDay(l.selesai)+1):addDays(1);editF.periode.push({mulai:n,selesai:n});current()},
@@ -1594,7 +1613,7 @@ const ACT={
  },
  padremove:async()=>{try{await api('ttd_save',{ttd:''});S.user.hasTtd=false;ls.set('wp-user',JSON.stringify(S.user));toast('Tanda tangan dihapus.');pageProfil()}catch(e){toast(e.message)}}
 };
-const CTX={ed:()=>editF,wiz:()=>wiz,fl:()=>fl,acc:()=>accForm,st:{get q(){return stQ},set q(v){stQ=v}}};
+const CTX={ad:()=>addF,ed:()=>editF,wiz:()=>wiz,fl:()=>fl,acc:()=>accForm,st:{get q(){return stQ},set q(v){stQ=v}}};
 app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled){e.preventDefault();const f=ACT[b.dataset.act];if(f)f(b,e)}});
 top_.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b){const f=ACT[b.dataset.act];if(f)f(b,e)}});
 app.addEventListener('input',e=>{
