@@ -1178,7 +1178,7 @@ function syncWizChecklist(){
  });
  if(changed.length)setTimeout(()=>toast('Checklist '+changed.join(', ')+' diperbarui HSE. Jawab ulang butir checklist-nya.'),300);
 }
-let editF=null,addF=null;
+let editF=null,addF=null,newCodeShow=null;
 let clSel='api',clDraftItems=null,clNote='';
 const clBaseItems=()=>curItems(clSel).slice();
 const clDirty=()=>clDraftItems&&JSON.stringify(clDraftItems)!==JSON.stringify(clBaseItems());
@@ -1245,7 +1245,7 @@ function editFormHtml(p){
 }
 async function pageDetail(id){
  loading();
- if(editF&&editF.id!==id)editF=null;if(addF&&addF.id!==id)addF=null;
+ if(editF&&editF.id!==id)editF=null;if(addF&&addF.id!==id)addF=null;if(newCodeShow&&newCodeShow.id!==id)newCodeShow=null;
  S.cur=(await api('get',{id})).permit;
  draw(()=>{
   const p=S.cur,e=p.eff,isH=S.user.role==='HSE',g=p.general;
@@ -1254,6 +1254,7 @@ async function pageDetail(id){
   if(isH&&p.status==='Diketahui')act=`<h3>Keputusan HSE</h3><label class="f" style="margin-top:8px">Catatan (wajib bila dikembalikan atau ditolak)<textarea id="note" rows="2"></textarea></label><label class="review-check"><input type="checkbox" id="gate-hse"> Saya telah memeriksa pengendalian risiko, checklist/APD, JSEA dan kesiapan tindakan darurat melalui pemeriksaan lapangan.</label>${p.types.includes('ruang')?'<label class="review-check"><input type="checkbox" id="gate-confined"> Pengujian atmosfer, petugas siaga, alat ukur, izin masuk dan rencana rescue telah diverifikasi menurut SOP confined space.</label>':''}<div class="actions"><button class="btn ok" data-act="do" data-a="approve">Setujui</button><button class="btn" data-act="do" data-a="return">Kembalikan ke kontraktor</button><button class="btn bad" data-act="do" data-a="reject">Tolak</button></div><p class="note" style="margin-top:8px"><b>Kembalikan</b> bila data masih bisa diperbaiki kontraktor (kontraktor memperbaiki lewat kode revisi). <b>Tolak</b> bila pekerjaan tidak dapat disetujui; penolakan bersifat final dan kontraktor harus mengajukan permit baru.</p>`;
   if(isH&&p.status==='Diajukan')act=`<p class="note">Menunggu departemen pemberi kerja mengetahui permit ini.</p>`;
   if(isH&&p.status==='Disetujui')act=`<h3>Penutupan</h3><label class="f" style="margin-top:8px">Catatan penutupan<textarea id="note" rows="2" placeholder="Contoh: pekerjaan selesai, area bersih"></textarea></label><label class="review-check"><input type="checkbox" id="gate-close"> Pekerjaan telah selesai; lokasi aman, peralatan dan sisa material sudah ditangani, serta area diserahkan kembali.</label><div class="actions"><button class="btn primary" data-act="do" data-a="close">Tutup permit</button></div><hr style="margin:14px 0;border:0;border-top:1px solid var(--line,#d9e0e8)"><h3>Kembalikan ke kontraktor</h3><p class="note">Bila ditemukan kekurangan pada permit yang sudah disetujui. Persetujuan dibatalkan, permit berstatus Dikembalikan, dan kontraktor memperbaikinya lewat kode revisi lalu mengajukan ulang. Isi alasan pada kolom catatan di atas.</p><div class="actions"><button class="btn bad" data-act="do" data-a="return">Kembalikan ke kontraktor</button></div>`;
+  if(isH&&p.status==='Dikembalikan')act=`<h3>Kode revisi</h3><p class="note">Kontraktor memperbaiki permit ini lewat <b>Cek Status</b> memakai kode revisi yang mereka terima saat mengajukan. Bila kode hilang, terbitkan kode baru. Kode ditampilkan satu kali, sampaikan langsung ke kontraktor. Kode lama tidak berlaku lagi.</p>${newCodeShow&&newCodeShow.id===p.id?`<div class="success" style="margin:10px 0"><div>Kode revisi baru untuk <b>${esc(p.id)}</b>. Catat dan sampaikan ke kontraktor, kode ini tidak akan ditampilkan lagi:</div><div class="big" style="letter-spacing:3px">${esc(newCodeShow.kode)}</div></div>`:''}<div class="actions"><button class="btn" data-act="newcode">Terbitkan kode revisi baru</button></div>`;
   const gas=p.types.includes('ruang')?gasPanel(p,isH&&e==='Aktif'):'';
   app.innerHTML=`<button class="back" data-act="nav" data-to="#/app">&larr; Kembali ke daftar</button>
   <div class="panel"><div style="display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:space-between;align-items:center"><div><div style="font-family:var(--mono);color:var(--muted)">${esc(p.id)}</div><h2>${esc(g.judul)}</h2>${p.revisiDari?`<div class="note">Revisi dari ${esc(p.revisiDari)}</div>`:''}${p.revisiKe?`<div class="note">Telah diajukan ulang sebagai ${esc(p.revisiKe)}</div>`:''}</div><span style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap">${dlBtn(p)}${pill(e)}</span></div>${flowHtml(e)}${e==='Aktif'?'<p class="note">Lembar izin wajib ditempel di area kerja.</p>':''}${e==='Kedaluwarsa'?'<p class="note" style="color:var(--bad)">Masa berlaku telah lewat: pekerjaan tidak boleh dilanjutkan. HSE harus meninjau dan menutup/menerbitkan izin baru sesuai SOP.</p>':''}</div>
@@ -1595,6 +1596,11 @@ const ACT={
  },
  addw:()=>{wiz.workers.push({nama:'',unit:'',idt:'',idn:''});saveDraft();current()},
  delfoto:b=>{const a=(wiz.foto||{})[b.dataset.k];if(a){a.splice(+b.dataset.i,1);current()}},
+ newcode:async()=>{
+  if(!confirm('Terbitkan kode revisi baru untuk '+S.cur.id+'?\nKode lama langsung tidak berlaku.'))return;
+  try{const r=await api('newcode',{id:S.cur.id,alasan:'Kode lama hilang'});S.cur=r.permit;newCodeShow={id:r.permit.id,kode:r.kode};toast('Kode revisi baru diterbitkan.');current()}
+  catch(e){toast(e.message)}
+ },
  fotoopen:b=>{const l=[...document.querySelectorAll('[data-fthumb][data-k="'+b.dataset.k+'"]')].map(e=>({id:e.dataset.id,f:e.dataset.f,n:e.dataset.n}));FL={list:l,i:Math.max(0,l.findIndex(z=>z.f===b.dataset.f))};fotoLbDraw()},
  docview:async b=>{const w=window.open('','_blank');try{const r=await api('doc_get',{id:b.dataset.id,fid:b.dataset.f});const bin=atob(r.data),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const url=URL.createObjectURL(new Blob([u],{type:r.mime}));if(w)w.location=url;else location.href=url}catch(e){if(w)w.close();toast(e.message)}},
  addalat:b=>{const a=ensureAlat(wiz),t=b.dataset.t;if(a[t].length>=5)return toast('Maksimal 5 baris.');a[t].push(t==='unit'?{jenis:'',merk:'',kap:'',noSeri:'',skp:'',skpExp:'',inspeksi:'',doc:null}:{nama:'',jenisSio:'',noSio:'',sioExp:'',doc:null,sim:newSim()});saveDraft();current()},
