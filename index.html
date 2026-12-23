@@ -1099,6 +1099,61 @@ function calSide(){
  ${c.length?`<div class="alert-danger">⚠ Jadwal bertumpuk di lokasi yang sama dengan:<br>${c.map(o=>`• ${esc(o.general.kontraktor)}${o.general.dept?' — '+esc(o.general.dept):''} (${(o.types||[]).map(k=>esc(TYPES[k]?TYPES[k].nama.replace('Izin ',''):k)).join(', ')}) ${perList(o.general).map(r=>fmt(r.mulai)+'–'+fmt(r.selesai)).join(', ')}`).join('<br>')}<br>Pastikan pekerjaan tidak saling membahayakan.</div>`:''}
  <div class="actions" style="margin-top:10px"><button class="btn primary sm" data-act="nav" data-to="#/app/permit/${encodeURIComponent(p.id)}">Buka permit</button></div>`;
 }
+function calPng(){
+ const FONT='Inter,"Segoe UI",Arial,sans-serif',SC=2,month=calView==='M';
+ const L=calList(),n=new Date(Date.UTC(calY,calM+1,0)).getUTCDate(),f=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),T=cDay(todayJ());
+ const fl=[calF.plant,calF.stat,calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
+ const head1='Kalender Work Permit — '+CAL_BLN[calM]+' '+calY,head2=(month?'Tampilan kalender':'Tampilan timeline')+' · '+(fl.length?fl.join(' · '):'semua permit')+' · dibuat '+fmt(todayJ());
+ const ell=(c,t,w)=>{t=String(t);if(c.measureText(t).width<=w)return t;while(t.length>1&&c.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
+ const pre=[];// instruksi gambar ditunda sampai ukuran kanvas diketahui
+ let W,H;const M=24,TOP=86;
+ const segs=L.flatMap(p=>perList(p.general).map(r=>({p,m:cDay(r.mulai),s:cDay(r.selesai),r})));
+ let rows=[];
+ if(month){
+  const dow=(new Date(f*864e5).getUTCDay()+6)%7,start=f-dow,weeks=Math.ceil((n+dow)/7);W=1400;const cw=(W-2*M)/7;let y=TOP+30;
+  for(let w=0;w<weeks;w++){const ws=start+w*7,we=ws+6,lanes=[],pl=[];
+   segs.filter(x=>x.m<=we&&x.s>=ws).sort((a,b)=>a.m-b.m||b.s-a.s).forEach(x=>{const a=Math.max(x.m,ws)-ws,b=Math.min(x.s,we)-ws;let l=0;while(lanes[l]!==undefined&&lanes[l]>=a)l++;lanes[l]=b;pl.push({x,a,b,l})});
+   const hh=28+Math.max(lanes.length,2)*22+6;rows.push({ws,y,hh,pl});y+=hh}
+  H=y+M+30;
+ }else{
+  const LB=320,cw=34;const G=L.filter(p=>cDay(p.general.mulai)<=f+n-1&&cDay(p.general.selesai)>=f).sort((a,b)=>String(a.general.plant).localeCompare(String(b.general.plant))||cDay(a.general.mulai)-cDay(b.general.mulai));
+  W=M*2+LB+n*cw;let y=TOP+36,g=null;
+  G.forEach(p=>{const pl=p.general.plant||'-';if(pl!==g){g=pl;rows.push({grp:g,y,hh:26});y+=26}rows.push({p,y,hh:40});y+=40});
+  H=y+M+30;if(!G.length)H=TOP+160;
+  rows.LB=LB;rows.cw=cw;
+ }
+ const cv=document.createElement('canvas');cv.width=W*SC;cv.height=H*SC;const c=cv.getContext('2d');c.scale(SC,SC);
+ c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='middle';
+ c.fillStyle='#14202e';c.font='bold 22px '+FONT;c.fillText(head1,M,34);
+ c.fillStyle='#5b6b7b';c.font='13px '+FONT;c.fillText(head2,M,58);
+ let lx=M;c.font='12px '+FONT;Object.entries(CAL_COL).forEach(([k,col])=>{c.fillStyle=col;c.fillRect(lx,TOP-18,12,12);c.fillStyle='#33414f';c.fillText(k,lx+17,TOP-12);lx+=17+c.measureText(k).width+18});
+ c.fillStyle='#33414f';c.fillText('⚠ = lokasi sama & jadwal tumpang tindih',lx,TOP-12);
+ const bar=(x,y,w,hh,col,txt)=>{c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(x,y,w,hh,5):c.rect(x,y,w,hh);c.fill();c.fillStyle='#fff';c.font='12px '+FONT;c.save();c.beginPath();c.rect(x+2,y,w-4,hh);c.clip();c.fillText(txt,x+6,y+hh/2+1);c.restore()};
+ const lbl=p=>(calConf(p).length?'⚠ ':'')+p.general.kontraktor+' — '+p.general.judul;
+ if(month){
+  const cw=(W-2*M)/7;c.fillStyle='#eef1f5';c.fillRect(M,TOP,W-2*M,30);c.fillStyle='#33414f';c.font='bold 13px '+FONT;c.textAlign='center';
+  ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].forEach((d,i)=>c.fillText(d,M+cw*i+cw/2,TOP+15));c.textAlign='left';
+  rows.forEach(w=>{for(let i=0;i<7;i++){const d=w.ws+i,dt=new Date(d*864e5),x=M+i*cw;
+    c.fillStyle=dt.getUTCMonth()!==calM?'#f4f6f8':i>4?'#fafbfc':'#fff';c.fillRect(x,w.y,cw,w.hh);c.strokeStyle='#d9e0e8';c.lineWidth=1;c.strokeRect(x+.5,w.y+.5,cw,w.hh);
+    if(d===T){c.fillStyle='#ff8200';c.beginPath();c.arc(x+16,w.y+14,11,0,7);c.fill();c.fillStyle='#fff'}else c.fillStyle=dt.getUTCMonth()!==calM?'#a9b3be':'#33414f';
+    c.font='bold 12px '+FONT;c.textAlign=d===T?'center':'left';c.fillText(dt.getUTCDate(),d===T?x+16:x+8,w.y+14);c.textAlign='left'}
+   w.pl.forEach(({x,a,b,l})=>{const bx=M+a*cw+2,bw=(b-a+1)*cw-4;bar(bx,w.y+28+l*22,bw,19,CAL_COL[x.p.eff]||'#888',ell(c,lbl(x.p),bw-10))})});
+ }else{
+  const LB=rows.LB,cw=rows.cw,x0=M+LB;
+  c.fillStyle='#eef1f5';c.fillRect(M,TOP,W-2*M,36);c.fillStyle='#33414f';c.font='bold 13px '+FONT;c.fillText('Permit',M+10,TOP+18);
+  for(let i=0;i<n;i++){const d=f+i,w=(new Date(d*864e5).getUTCDay()+6)%7,x=x0+i*cw;if(d===T){c.fillStyle='#fff4e5';c.fillRect(x,TOP,cw,36)}c.fillStyle=w>4?'#b45309':'#33414f';c.textAlign='center';c.font='bold 12px '+FONT;c.fillText(i+1,x+cw/2,TOP+12);c.font='10px '+FONT;c.fillText(['Sn','Sl','Rb','Km','Jm','Sb','Mg'][w],x+cw/2,TOP+26)}c.textAlign='left';
+  if(!rows.length){c.fillStyle='#5b6b7b';c.font='14px '+FONT;c.fillText('Tidak ada permit pada bulan atau filter ini.',M,TOP+80)}
+  rows.forEach(r=>{
+   if(r.grp){c.fillStyle='#e3e9f0';c.fillRect(M,r.y,W-2*M,r.hh);c.fillStyle='#14202e';c.font='bold 13px '+FONT;c.fillText(r.grp,M+10,r.y+r.hh/2);return}
+   const p=r.p;for(let i=0;i<n;i++){const d=f+i,w=(new Date(d*864e5).getUTCDay()+6)%7,x=x0+i*cw;c.fillStyle=d===T?'#fff4e5':w>4?'#fafbfc':'#fff';c.fillRect(x,r.y,cw,r.hh);c.strokeStyle='#eef1f4';c.strokeRect(x+.5,r.y+.5,cw,r.hh)}
+   c.strokeStyle='#d9e0e8';c.beginPath();c.moveTo(M,r.y+r.hh+.5);c.lineTo(W-M,r.y+r.hh+.5);c.stroke();
+   c.fillStyle='#14202e';c.font='bold 12.5px '+FONT;c.fillText(ell(c,lbl(p),LB-16),M+8,r.y+13);
+   c.fillStyle='#5b6b7b';c.font='11px '+FONT;c.fillText(ell(c,p.general.lokasi+' · '+(p.types||[]).map(k=>TYPES[k]?TYPES[k].nama.replace('Izin ',''):k).join(', '),LB-16),M+8,r.y+29);
+   perList(p.general).filter(q=>cDay(q.mulai)<=f+n-1&&cDay(q.selesai)>=f).forEach(q=>{const a=Math.max(cDay(q.mulai),f)-f,b=Math.min(cDay(q.selesai),f+n-1)-f,bw=(b-a+1)*cw-4;bar(x0+a*cw+2,r.y+8,bw,24,CAL_COL[p.eff]||'#888',ell(c,p.eff+' · '+fmt(q.mulai).slice(0,6)+'–'+fmt(q.selesai).slice(0,6),bw-10))})});
+ }
+ c.fillStyle='#8a97a5';c.font='11px '+FONT;c.fillText('PT TJForge Indonesia · Safety Control System · Work Permit',M,H-14);
+ cv.toBlob(b=>{const a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download='Kalender_Work_Permit_'+calY+'-'+String(calM+1).padStart(2,'0')+(month?'':'_timeline')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);toast('Gambar kalender diunduh.')},'image/png');
+}
 function calDraw(){
  const t=$('#cal-ttl');if(!t)return;t.textContent=CAL_BLN[calM]+' '+calY;
  $('#cal-main').innerHTML=calView==='M'?calMonth():calGantt();
@@ -1117,7 +1172,7 @@ async function pageKalender(){
  ACT.caldone=()=>{calShowDone=!calShowDone;calDraw()};
  ACT.calpick=b=>{calSel=b.dataset.id;calDraw()};
  draw(()=>{
-  app.innerHTML=`${appTabs('kalender')}<div class="who"><div><h2>Kalender permit</h2><p>${isH?'Jadwal pelaksanaan semua permit kontraktor.':'Jadwal pelaksanaan permit departemen '+esc(S.user.dept)+(S.user.plant?' · '+esc(S.user.plant):'')+'.'}</p></div><span class="noprint" style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="calcsv">Unduh Excel (CSV)</button><button class="btn sm" data-act="calprint">Cetak / PDF</button><button class="btn sm" data-act="calreload">Muat ulang</button></span></div>
+  app.innerHTML=`${appTabs('kalender')}<div class="who"><div><h2>Kalender permit</h2><p>${isH?'Jadwal pelaksanaan semua permit kontraktor.':'Jadwal pelaksanaan permit departemen '+esc(S.user.dept)+(S.user.plant?' · '+esc(S.user.plant):'')+'.'}</p></div><span class="noprint" style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="calcsv">Unduh Excel (CSV)</button><button class="btn sm" data-act="calprint">Cetak / PDF</button><button class="btn sm" data-act="calpng">Unduh gambar (PNG)</button><button class="btn sm" data-act="calreload">Muat ulang</button></span></div>
   <div id="cal-ph" class="cal-ph"></div>
   <div class="panel cal-bar noprint"><button class="btn sm" data-act="calnav" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b id="cal-ttl" class="cal-ttl"></b><button class="btn sm" data-act="calnav" data-d="1" aria-label="Bulan berikutnya">›</button><button class="btn sm" data-act="caltoday">Hari ini</button>
    <div class="seg"><button id="cal-vM" data-act="calview" data-v="M">Kalender</button><button id="cal-vG" data-act="calview" data-v="G">Timeline</button></div>
@@ -1140,6 +1195,7 @@ async function pageKalender(){
    downloadText('Kalender_Work_Permit_'+calY+'-'+String(calM+1).padStart(2,'0')+'.csv','\uFEFF'+[cols,...rows].map(x=>x.map(csvSafe).join(',')).join('\r\n'),'text/csv;charset=utf-8');
    toast(rows.length+' baris jadwal diunduh.');
   };
+  ACT.calpng=()=>calPng();
   ACT.calprint=()=>{
    const fl=[calF.plant,calF.stat,calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
    $('#cal-ph').innerHTML=`<b>Kalender Work Permit — ${CAL_BLN[calM]} ${calY}</b><br><span>${calView==='M'?'Tampilan kalender':'Tampilan timeline'} · ${fl.length?esc(fl.join(' · ')):'semua permit'} · dicetak ${esc(fmt(todayJ()))} oleh ${esc(S.user.nama||S.user.username||'')}</span>`;
