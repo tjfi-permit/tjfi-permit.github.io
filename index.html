@@ -297,7 +297,8 @@ a.lp-card:hover{transform:translateY(-4px);border-color:#FFD09A;box-shadow:0 16p
 .cal-gb{position:absolute;top:10px;height:24px;border-radius:5px;color:#fff;font-size:11.5px;line-height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:1;border:2px solid transparent}
 .cal-gb:hover,.cal-gb.sel{border-color:var(--navy)}
 @media(max-width:900px){.cal-wrap{flex-direction:column}.cal-side{width:100%;position:static}}
-@media print{.cal-side,.cal-bar{display:none}}
+.cal-ph{display:none}
+@media print{.cal-side,.cal-bar{display:none}.cal-ph{display:block;margin:0 0 8px;font-size:14px}.cal-ph span{font-size:11.5px;color:#555}.cal-wrap{display:block}.cal-main{width:100%}.cal-gt{zoom:.6}.cal-ev,.cal-gb,.cal-leg i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.cal-week{break-inside:avoid}}
 /* ==== SCS Work Permit v2: monitoring, checklist, peninjauan ==== */
 .review-check{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #e3eaf0;border-radius:10px;background:#f7fafc;margin-top:12px;font-size:13px;font-weight:550;line-height:1.6}
 .review-check input{width:18px;height:18px;margin-top:2px;flex:none;accent-color:var(--ok)}
@@ -1116,17 +1117,36 @@ async function pageKalender(){
  ACT.caldone=()=>{calShowDone=!calShowDone;calDraw()};
  ACT.calpick=b=>{calSel=b.dataset.id;calDraw()};
  draw(()=>{
-  app.innerHTML=`${appTabs('kalender')}<div class="who"><div><h2>Kalender permit</h2><p>${isH?'Jadwal pelaksanaan semua permit kontraktor.':'Jadwal pelaksanaan permit departemen '+esc(S.user.dept)+(S.user.plant?' · '+esc(S.user.plant):'')+'.'}</p></div><span style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="calreload">Muat ulang</button></span></div>
-  <div class="panel cal-bar"><button class="btn sm" data-act="calnav" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b id="cal-ttl" class="cal-ttl"></b><button class="btn sm" data-act="calnav" data-d="1" aria-label="Bulan berikutnya">›</button><button class="btn sm" data-act="caltoday">Hari ini</button>
+  app.innerHTML=`${appTabs('kalender')}<div class="who"><div><h2>Kalender permit</h2><p>${isH?'Jadwal pelaksanaan semua permit kontraktor.':'Jadwal pelaksanaan permit departemen '+esc(S.user.dept)+(S.user.plant?' · '+esc(S.user.plant):'')+'.'}</p></div><span class="noprint" style="display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="calcsv">Unduh Excel (CSV)</button><button class="btn sm" data-act="calprint">Cetak / PDF</button><button class="btn sm" data-act="calreload">Muat ulang</button></span></div>
+  <div id="cal-ph" class="cal-ph"></div>
+  <div class="panel cal-bar noprint"><button class="btn sm" data-act="calnav" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b id="cal-ttl" class="cal-ttl"></b><button class="btn sm" data-act="calnav" data-d="1" aria-label="Bulan berikutnya">›</button><button class="btn sm" data-act="caltoday">Hari ini</button>
    <div class="seg"><button id="cal-vM" data-act="calview" data-v="M">Kalender</button><button id="cal-vG" data-act="calview" data-v="G">Timeline</button></div>
    <select id="cal-plant"><option value="">Semua plant</option><option>Plant 1</option><option>Plant 2</option></select>
    <select id="cal-stat"><option value="">Semua status</option>${Object.keys(CAL_COL).map(s=>`<option>${s}</option>`).join('')}</select>
    <select id="cal-jenis"><option value="">Semua jenis izin</option>${Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${esc(t.nama)}</option>`).join('')}</select>
    <input id="cal-q" type="search" placeholder="Cari kontraktor / pekerjaan / lokasi" value="${esc(calF.q)}">
    <button id="cal-done" class="btn sm" data-act="caldone" title="Tampilkan atau sembunyikan permit berstatus Selesai"></button></div>
-  <div class="cal-leg">${Object.entries(CAL_COL).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join('')}<span>⚠ = lokasi sama &amp; jadwal tumpang tindih</span></div>
+  <div class="cal-leg" style="break-inside:avoid">${Object.entries(CAL_COL).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join('')}<span>⚠ = lokasi sama &amp; jadwal tumpang tindih</span></div>
   <div class="cal-wrap"><div class="cal-main" id="cal-main"></div><aside class="cal-side" id="cal-side"></aside></div>`;
   ACT.calreload=()=>pageKalender();
+  ACT.calcsv=()=>{
+   const f=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),e=f+new Date(Date.UTC(calY,calM+1,0)).getUTCDate()-1,rows=[];
+   calList().forEach(p=>{const g=p.general,pl=perList(g),cf=calConf(p).length?'Ya':'Tidak';
+    pl.forEach((q,i)=>{if(cDay(q.mulai)>e||cDay(q.selesai)<f)return;
+     rows.push([p.id,g.kontraktor,g.judul,(p.types||[]).map(k=>TYPES[k]?TYPES[k].nama:k).join('; '),g.plant,g.lokasi,g.dept||'',pl.length>1?(i+1)+' dari '+pl.length:'1 dari 1',q.mulai,q.selesai,cDay(q.selesai)-cDay(q.mulai)+1,p.eff,g.jumlah||'',cf])})});
+   if(!rows.length){toast('Tidak ada permit pada bulan atau filter ini.');return}
+   const cols=['ID Permit','Kontraktor','Judul kerja','Jenis izin','Plant','Lokasi','Dept. pemberi kerja','Periode ke','Tanggal mulai','Tanggal selesai','Jumlah hari','Status','Jumlah pekerja','Jadwal bertumpuk di lokasi sama'];
+   rows.sort((a,b)=>String(a[8]).localeCompare(b[8])||String(a[0]).localeCompare(b[0]));
+   downloadText('Kalender_Work_Permit_'+calY+'-'+String(calM+1).padStart(2,'0')+'.csv','\uFEFF'+[cols,...rows].map(x=>x.map(csvSafe).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+   toast(rows.length+' baris jadwal diunduh.');
+  };
+  ACT.calprint=()=>{
+   const fl=[calF.plant,calF.stat,calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
+   $('#cal-ph').innerHTML=`<b>Kalender Work Permit — ${CAL_BLN[calM]} ${calY}</b><br><span>${calView==='M'?'Tampilan kalender':'Tampilan timeline'} · ${fl.length?esc(fl.join(' · ')):'semua permit'} · dicetak ${esc(fmt(todayJ()))} oleh ${esc(S.user.nama||S.user.username||'')}</span>`;
+   const st=document.createElement('style');st.id='cal-pg';st.textContent='@page{size:A4 landscape;margin:10mm}';document.head.appendChild(st);
+   const done=()=>{st.remove();window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
+   setTimeout(()=>window.print(),50);
+  };
   $('#cal-plant').value=calF.plant;$('#cal-stat').value=calF.stat;$('#cal-jenis').value=calF.jenis;
   calDraw();
  });
