@@ -992,6 +992,7 @@ async function pageApp(parts){
  if(sec==='profil')return pageProfil();
  if(sec==='monitor')return pageMonitoring();
  if(sec==='kalender')return pageKalender();
+ if(sec==='manhours')return S.user.role==='HSE'?pageManhours():(location.hash='#/app');
  if(sec==='qr'){if(!isH){location.hash='#/app';return}return pageQr()}
  if(sec==='checklist'){if(!isH){location.hash='#/app';return}return pageChecklist()}
  if(sec==='permit'&&parts[1])return pageDetail(parts[1]);
@@ -1000,7 +1001,7 @@ async function pageApp(parts){
 }
 function appTabs(active){
  const isH=S.user.role==='HSE';
- return `<div class="seg noprint" style="margin-top:16px"><button data-act="nav" data-to="#/app/monitor" aria-pressed="${active==='monitor'}">Monitoring</button><button data-act="nav" data-to="#/app/kalender" aria-pressed="${active==='kalender'}">Kalender</button><button data-act="nav" data-to="#/app" aria-pressed="${active==='permit'}">Permit</button>${isH?`<button data-act="nav" data-to="#/app/akun" aria-pressed="${active==='akun'}">Kelola akun</button><button data-act="nav" data-to="#/app/checklist" aria-pressed="${active==='checklist'}">Checklist</button><button data-act="nav" data-to="#/app/qr" aria-pressed="${active==='qr'}">Cetak QR</button>`:''}<button data-act="nav" data-to="#/app/profil" aria-pressed="${active==='profil'}">Profil</button></div>`;
+ return `<div class="seg noprint" style="margin-top:16px"><button data-act="nav" data-to="#/app/monitor" aria-pressed="${active==='monitor'}">Monitoring</button><button data-act="nav" data-to="#/app/kalender" aria-pressed="${active==='kalender'}">Kalender</button><button data-act="nav" data-to="#/app" aria-pressed="${active==='permit'}">Permit</button>${isH?`<button data-act="nav" data-to="#/app/akun" aria-pressed="${active==='akun'}">Kelola akun</button><button data-act="nav" data-to="#/app/checklist" aria-pressed="${active==='checklist'}">Checklist</button><button data-act="nav" data-to="#/app/manhours" aria-pressed="${active==='manhours'}">Man hours</button><button data-act="nav" data-to="#/app/qr" aria-pressed="${active==='qr'}">Cetak QR</button>`:''}<button data-act="nav" data-to="#/app/profil" aria-pressed="${active==='profil'}">Profil</button></div>`;
 }
 function extraMatch(p){
  const g=p.general;
@@ -1160,6 +1161,55 @@ function calDraw(){
  $('#cal-side').innerHTML=calSide();
  $('#cal-vM').setAttribute('aria-pressed',calView==='M');$('#cal-vG').setAttribute('aria-pressed',calView==='G');
  const b=$('#cal-done');b.textContent='Permit Selesai: '+(calShowDone?'Tampil':'Sembunyi');b.setAttribute('aria-pressed',calShowDone);
+}
+// ---- Laporan man hours kontraktor (HSE): jumlah pekerja x hari dalam bulan x jam per hari, potong tiap tanggal 1 sampai akhir bulan ----
+let mhY=0,mhM=0,mhJam=8,mhPlant='';
+const MH_OK=['Disetujui','Selesai'];
+const nf=n=>Number(n).toLocaleString('id-ID',{maximumFractionDigits:1});
+function mhCalc(){
+ const f=cDay(`${mhY}-${String(mhM+1).padStart(2,'0')}-01`),e=f+new Date(Date.UTC(mhY,mhM+1,0)).getUTCDate()-1,det=[];
+ (S.list||[]).filter(p=>MH_OK.includes(p.status)&&(!mhPlant||p.general.plant===mhPlant)).forEach(p=>{
+  const g=p.general,jml=Math.max(0,parseInt(g.jumlah,10)||0);
+  perList(g).forEach(q=>{const a=Math.max(cDay(q.mulai),f),b=Math.min(cDay(q.selesai),e);if(b<a)return;
+   const hari=b-a+1;det.push({kon:String(g.kontraktor||'').trim(),id:p.id,judul:g.judul,plant:g.plant,mulai:cIso(a),selesai:cIso(b),jml,hari,hp:jml*hari,mh:jml*hari*mhJam,st:p.status})})});
+ const m={};det.forEach(x=>{const k=x.kon.toLowerCase().replace(/\s+/g,' ');const o=m[k]||(m[k]={kon:x.kon,ids:new Set(),hp:0,mh:0,maxJml:0});o.ids.add(x.id);o.hp+=x.hp;o.mh+=x.mh;o.maxJml=Math.max(o.maxJml,x.jml)});
+ const sum=Object.values(m).map(o=>({kon:o.kon,permit:o.ids.size,hp:o.hp,mh:o.mh})).sort((a,b)=>b.mh-a.mh||a.kon.localeCompare(b.kon));
+ det.sort((a,b)=>a.kon.localeCompare(b.kon)||a.mulai.localeCompare(b.mulai));
+ return {sum,det,tot:{permit:new Set(det.map(x=>x.id)).size,hp:det.reduce((s,x)=>s+x.hp,0),mh:det.reduce((s,x)=>s+x.mh,0)}};
+}
+async function pageManhours(){
+ loading();
+ S.list=(await api('list')).permits||[];
+ if(!mhY){const [y,m]=todayJ().split('-').map(Number);mhY=y;mhM=m-1}
+ const fileMonth=()=>mhY+'-'+String(mhM+1).padStart(2,'0');
+ ACT.mhnav=b=>{mhM+=+b.dataset.d;if(mhM<0){mhM=11;mhY--}if(mhM>11){mhM=0;mhY++}mhDraw()};
+ ACT.mhnow=()=>{const [y,m]=todayJ().split('-').map(Number);mhY=y;mhM=m-1;mhDraw()};
+ ACT.mhreload=()=>pageManhours();
+ ACT.mhcsv1=()=>{const c=mhCalc();if(!c.sum.length){toast('Tidak ada data pada bulan ini.');return}
+  const rows=[['Kontraktor','Jumlah permit','Hari-orang','Man hours','Jam per hari','Bulan']].concat(c.sum.map(x=>[x.kon,x.permit,x.hp,x.mh,mhJam,fileMonth()]),[['TOTAL',c.tot.permit,c.tot.hp,c.tot.mh,mhJam,fileMonth()]]);
+  downloadText('ManHours_Ringkasan_'+fileMonth()+'.csv','\uFEFF'+rows.map(x=>x.map(csvSafe).join(',')).join('\r\n'),'text/csv;charset=utf-8')};
+ ACT.mhcsv2=()=>{const c=mhCalc();if(!c.det.length){toast('Tidak ada data pada bulan ini.');return}
+  const rows=[['Kontraktor','ID Permit','Judul kerja','Plant','Status','Mulai (dalam bulan)','Selesai (dalam bulan)','Jumlah pekerja','Hari','Hari-orang','Jam per hari','Man hours']].concat(c.det.map(x=>[x.kon,x.id,x.judul,x.plant,x.st,x.mulai,x.selesai,x.jml,x.hari,x.hp,mhJam,x.mh]));
+  downloadText('ManHours_Rincian_'+fileMonth()+'.csv','\uFEFF'+rows.map(x=>x.map(csvSafe).join(',')).join('\r\n'),'text/csv;charset=utf-8')};
+ draw(()=>{
+  app.innerHTML=`${appTabs('manhours')}<div class="who"><div><h2>Man hours kontraktor</h2><p>Dihitung per bulan, dari tanggal 1 sampai akhir bulan: jumlah pekerja × hari pelaksanaan dalam bulan itu × jam kerja per hari.</p></div><span class="noprint" style="display:inline-flex;gap:10px;flex-wrap:wrap"><button class="btn sm" data-act="mhcsv1">Unduh ringkasan (CSV)</button><button class="btn sm" data-act="mhcsv2">Unduh rincian (CSV)</button><button class="btn sm" data-act="mhreload">Muat ulang</button></span></div>
+  <div class="panel cal-bar noprint"><button class="btn sm" data-act="mhnav" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b id="mh-ttl" class="cal-ttl"></b><button class="btn sm" data-act="mhnav" data-d="1" aria-label="Bulan berikutnya">›</button><button class="btn sm" data-act="mhnow">Bulan ini</button>
+   <label class="f" style="flex-direction:row;align-items:center;gap:6px;margin:0">Jam kerja per hari <input id="mh-jam" type="number" min="1" max="24" step="0.5" value="${mhJam}" style="width:70px"></label>
+   <select id="mh-plant"><option value="">Semua plant</option><option ${mhPlant==='Plant 1'?'selected':''}>Plant 1</option><option ${mhPlant==='Plant 2'?'selected':''}>Plant 2</option></select></div>
+  <div id="mh-body"></div>
+  <p class="note" style="margin-top:10px">Yang dihitung: permit berstatus Disetujui (termasuk yang sedang Aktif atau sudah lewat masa berlakunya tanpa ditutup) dan Selesai. Semua hari dalam periode dihitung, termasuk Sabtu dan Minggu. Permit yang ditutup lebih awal dari periodenya tetap dihitung penuh. Angka ini estimasi dari data permit, bukan absensi.</p>`;
+  mhDraw();
+ });
+ function mhDraw(){
+  const c=mhCalc();$('#mh-ttl').textContent=CAL_BLN[mhM]+' '+mhY;
+  $('#mh-body').innerHTML=`<div class="stats" style="margin:12px 0"><div class="stat" style="cursor:default"><b>${nf(c.tot.mh)}</b><span>Total man hours</span></div><div class="stat" style="cursor:default"><b>${nf(c.tot.hp)}</b><span>Hari-orang</span></div><div class="stat" style="cursor:default"><b>${c.sum.length}</b><span>Kontraktor</span></div><div class="stat" style="cursor:default"><b>${c.tot.permit}</b><span>Permit</span></div></div>
+  <div class="panel"><h3 style="margin-bottom:8px">Ringkasan per kontraktor</h3>${c.sum.length?`<div class="tablewrap"><table><thead><tr><th>Kontraktor</th><th style="text-align:right">Permit</th><th style="text-align:right">Hari-orang</th><th style="text-align:right">Man hours</th></tr></thead><tbody>${c.sum.map(x=>`<tr><td>${esc(x.kon)}</td><td style="text-align:right">${x.permit}</td><td style="text-align:right">${nf(x.hp)}</td><td style="text-align:right"><b>${nf(x.mh)}</b></td></tr>`).join('')}<tr><td><b>TOTAL</b></td><td style="text-align:right"><b>${c.tot.permit}</b></td><td style="text-align:right"><b>${nf(c.tot.hp)}</b></td><td style="text-align:right"><b>${nf(c.tot.mh)}</b></td></tr></tbody></table></div>`:'<p class="note">Tidak ada permit yang berlaku pada bulan ini.</p>'}</div>
+  ${c.det.length?`<div class="panel" style="margin-top:12px"><h3 style="margin-bottom:8px">Rincian per permit</h3><div class="tablewrap"><table><thead><tr><th>Kontraktor</th><th>Permit</th><th>Plant</th><th>Periode dalam bulan</th><th style="text-align:right">Pekerja</th><th style="text-align:right">Hari</th><th style="text-align:right">Man hours</th></tr></thead><tbody>${c.det.map(x=>`<tr><td>${esc(x.kon)}</td><td><span class="mono">${esc(x.id)}</span><br><small class="note">${esc(x.judul)}</small></td><td>${esc(x.plant)}</td><td>${x.mulai===x.selesai?fmt(x.mulai):fmt(x.mulai)+' s/d '+fmt(x.selesai)}</td><td style="text-align:right">${x.jml}</td><td style="text-align:right">${x.hari}</td><td style="text-align:right">${nf(x.mh)}</td></tr>`).join('')}</tbody></table></div></div>`:''}`;
+ }
+ app.addEventListener('input',function h(e){if(!document.getElementById('mh-jam')){app.removeEventListener('input',h);return}
+  if(e.target.id==='mh-jam'){const v=parseFloat(e.target.value);if(v>0&&v<=24){mhJam=v;mhDraw()}}});
+ app.addEventListener('change',function h(e){if(!document.getElementById('mh-plant')){app.removeEventListener('change',h);return}
+  if(e.target.id==='mh-plant'){mhPlant=e.target.value;mhDraw()}});
 }
 async function pageKalender(){
  loading();
@@ -1481,7 +1531,7 @@ async function pageMonitoring(){
     </div>
   </section>
   <section class="panel monitor-filters"><div class="grid"><label class="f">Plant<select id="mon-plant"><option value="all" ${monPlant==='all'?'selected':''}>Seluruh plant</option>${['Plant 1','Plant 2'].map(p=>`<option value="${p}" ${monPlant===p?'selected':''}>${p}</option>`).join('')}</select></label><label class="f">Bulan mulai pekerjaan<select id="mon-month"><option value="all">Semua bulan</option>${monthopts.map(m=>`<option value="${m}" ${m===monMonth?'selected':''}>${m}</option>`).join('')}</select></label><label class="f">Status dashboard<select id="mon-status">${['all','Diajukan','Diketahui','Disetujui','Aktif','Kedaluwarsa','Selesai'].map(s=>`<option value="${s}" ${monStatus===s?'selected':''}>${s==='all'?'Semua status':s}</option>`).join('')}</select></label><label class="f">Jenis permit<select id="mon-type"><option value="all">Semua jenis permit</option>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${monType===k?'selected':''}>${esc(v.nama)}</option>`).join('')}</select></label></div><div class="kpi-note"><span>Terakhir dimuat: ${fmtDT(new Date().toISOString())}</span><span>${list.length} permit sesuai filter.</span></div></section>
-  <div class="stats monitor-stats">${stats.map(([k,v,n])=>`<div class="stat"><b>${v}</b><span>${k}</span><small>${n}</small></div>`).join('')}</div>
+  <div class="stats monitor-stats">${stats.map(([k,v,n])=>`<div class="stat" style="cursor:default"><b>${v}</b><span>${k}</span><small>${n}</small></div>`).join('')}</div>
   <section class="panel"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h3>Alur pipeline permit</h3><p class="note" style="margin:2px 0 0">Melihat posisi permit pada tahapan proses dan pekerjaan aktif.</p></div><span class="pill s-Disetujui">${list.length} total permit</span></div>${drawFunnel([['Diajukan',pendingDept,'Belum diketahui departemen'],['Diketahui',pendingHse,'Menunggu keputusan HSE'],['Disetujui',approved,'Siap dikerjakan sesuai jadwal'],['Aktif',activeNow,'Sedang berlangsung di lapangan'],['Selesai',finished,'Sudah ditutup']],list.length)}</section>
   <div class="monitor-shell">
     <div class="monitor-stack">
@@ -1530,7 +1580,7 @@ async function pageAkun(){
   const nH=users.filter(x=>x.role==='HSE'&&x.aktif).length,nD=users.filter(x=>x.role==='DEPT'&&x.aktif).length,nOff=users.filter(x=>!x.aktif).length,f=accForm;
   const shown=accShow?`<div class="success" style="margin-bottom:14px"><div>Password sementara untuk <b>${esc(accShow.user)}</b> (${accShow.aksi}). Catat sekarang, password ini tidak ditampilkan lagi:</div><div class="big">${esc(accShow.pass)}</div><div class="note" style="color:inherit;margin-top:6px">Sampaikan langsung kepada pengguna. Pengguna wajib menggantinya saat login pertama.</div><div class="actions"><button class="btn" data-act="accdone">Sudah dicatat</button></div></div>`:'';
   app.innerHTML=`${appTabs('akun')}<div class="who"><div><h2>Kelola akun</h2><p>Semua akun portal dibuat dan dikelola oleh HSE. Kontraktor tidak memerlukan akun.</p></div></div>
-  <div class="stats"><div class="stat"><b>${nH}</b><span>HSE aktif</span></div><div class="stat"><b>${nD}</b><span>Akun departemen aktif</span></div><div class="stat"><b>${nOff}</b><span>Nonaktif</span></div></div>
+  <div class="stats"><div class="stat" style="cursor:default"><b>${nH}</b><span>HSE aktif</span></div><div class="stat" style="cursor:default"><b>${nD}</b><span>Akun departemen aktif</span></div><div class="stat" style="cursor:default"><b>${nOff}</b><span>Nonaktif</span></div></div>
   ${nH<2?'<div class="draft" style="background:var(--bad-bg);color:var(--bad);font-weight:600">Akun HSE aktif kurang dari dua. Tambahkan satu akun HSE lagi agar akun departemen tetap bisa dikelola bila satu orang berhalangan.</div>':''}
   ${shown}
   <div class="panel"><h3 style="margin-bottom:10px">Tambah akun</h3><div class="grid">
