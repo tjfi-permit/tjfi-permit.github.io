@@ -38,6 +38,9 @@ body.busy::before{content:"";position:fixed;left:0;top:0;height:3px;width:100%;b
 .who{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:18px 0 14px}
 .who p{margin:0;color:var(--muted)}
 .lock{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);background:var(--neutral-bg);padding:5px 10px;border-radius:999px}
+.msel{position:relative}.msel summary{list-style:none;cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 32px 9px 14px;font:inherit;white-space:nowrap;position:relative}.msel summary::-webkit-details-marker{display:none}.msel summary:after{content:'▾';position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:12px}
+.msel-pop{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:190px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px;display:flex;flex-direction:column;gap:2px}.msel-pop label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer}.msel-pop label:hover{background:var(--surface2)}.msel-pop label input{width:16px;height:16px;min-width:0;padding:0;margin:0;flex:none}.msel-pop label{justify-content:flex-start;width:auto}.msel-pop label i{flex:none;width:10px;height:10px;border-radius:3px;display:inline-block}.msel-pop .btn{margin-top:6px}
+@media print{.msel{display:none}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;width:100%}
 .stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -1057,13 +1060,13 @@ async function pageList(){
 const CAL_COL={Diajukan:'#e0a100',Diketahui:'#3b82c4',Disetujui:'#0f9d8a',Aktif:'#2e9e4f',Selesai:'#8793a1',Dikembalikan:'#8e5bc0',Ditolak:'#d64545',Kedaluwarsa:'#5a6572'};
 const CAL_LIVE=['Diajukan','Diketahui','Disetujui','Aktif'];
 const CAL_BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-let calY=0,calM=0,calView='M',calShowDone=true,calSel=null,calF={plant:'',stat:'',jenis:'',q:''};
+let calY=0,calM=0,calView='M',calShowDone=true,calSel=null,calF={plant:'',stat:[],jenis:'',q:''};
 const cDay=s=>Math.round(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5);
 const cIso=d=>new Date(d*864e5).toISOString().slice(0,10);
 const cOk=p=>p.general&&/^\d{4}-\d{2}-\d{2}$/.test(p.general.mulai||'')&&/^\d{4}-\d{2}-\d{2}$/.test(p.general.selesai||'');
 function calList(){
  const q=calF.q.trim().toLowerCase();
- return S.list.filter(p=>cOk(p)&&(!calF.plant||(p.general.plant||'').includes(calF.plant))&&(!calF.stat||p.eff===calF.stat)&&(!calF.jenis||(p.types||[]).includes(calF.jenis))&&(calShowDone||p.eff!=='Selesai')&&(!q||[p.id,p.general.kontraktor,p.general.judul,p.general.lokasi].join(' ').toLowerCase().includes(q)));
+ return S.list.filter(p=>cOk(p)&&(!calF.plant||(p.general.plant||'').includes(calF.plant))&&(!calF.stat.length||calF.stat.includes(p.eff))&&(!calF.jenis||(p.types||[]).includes(calF.jenis))&&(calShowDone||p.eff!=='Selesai')&&(!q||[p.id,p.general.kontraktor,p.general.judul,p.general.lokasi].join(' ').toLowerCase().includes(q)));
 }
 const calOver=(a,b)=>perList(a.general).some(x=>perList(b.general).some(y=>x.mulai<=y.selesai&&y.mulai<=x.selesai));
 function calConf(p){return S.list.filter(o=>o.id!==p.id&&cOk(o)&&CAL_LIVE.includes(o.eff)&&CAL_LIVE.includes(p.eff)&&o.general.plant===p.general.plant&&(o.general.lokasi||'').trim().toLowerCase()===(p.general.lokasi||'').trim().toLowerCase()&&calOver(o,p))}
@@ -1103,7 +1106,7 @@ function calSide(){
 function calPng(){
  const FONT='Inter,"Segoe UI",Arial,sans-serif',SC=2,month=calView==='M';
  const L=calList(),n=new Date(Date.UTC(calY,calM+1,0)).getUTCDate(),f=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),T=cDay(todayJ());
- const fl=[calF.plant,calF.stat,calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
+ const fl=[calF.plant,calF.stat.join(', '),calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
  const head1='Kalender Work Permit — '+CAL_BLN[calM]+' '+calY,head2=(month?'Tampilan kalender':'Tampilan timeline')+' · '+(fl.length?fl.join(' · '):'semua permit')+' · dibuat '+fmt(todayJ());
  const ell=(c,t,w)=>{t=String(t);if(c.measureText(t).width<=w)return t;while(t.length>1&&c.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
  const pre=[];// instruksi gambar ditunda sampai ukuran kanvas diketahui
@@ -1227,12 +1230,15 @@ async function pageKalender(){
   <div class="panel cal-bar noprint"><button class="btn sm" data-act="calnav" data-d="-1" aria-label="Bulan sebelumnya">‹</button><b id="cal-ttl" class="cal-ttl"></b><button class="btn sm" data-act="calnav" data-d="1" aria-label="Bulan berikutnya">›</button><button class="btn sm" data-act="caltoday">Hari ini</button>
    <div class="seg"><button id="cal-vM" data-act="calview" data-v="M">Kalender</button><button id="cal-vG" data-act="calview" data-v="G">Timeline</button></div>
    <select id="cal-plant"><option value="">Semua plant</option><option>Plant 1</option><option>Plant 2</option></select>
-   <select id="cal-stat"><option value="">Semua status</option>${Object.keys(CAL_COL).map(s=>`<option>${s}</option>`).join('')}</select>
+   <details id="cal-statd" class="msel"><summary id="cal-statl">Semua status</summary><div class="msel-pop">${Object.entries(CAL_COL).map(([s,c])=>`<label><input type="checkbox" class="cal-stc" value="${s}"><i style="background:${c}"></i>${s}</label>`).join('')}<button class="btn sm" type="button" data-act="calstatclr">Tampilkan semua</button></div></details>
    <select id="cal-jenis"><option value="">Semua jenis izin</option>${Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${esc(t.nama)}</option>`).join('')}</select>
    <input id="cal-q" type="search" placeholder="Cari kontraktor / pekerjaan / lokasi" value="${esc(calF.q)}">
    <button id="cal-done" class="btn sm" data-act="caldone" title="Tampilkan atau sembunyikan permit berstatus Selesai"></button></div>
   <div class="cal-leg" style="break-inside:avoid">${Object.entries(CAL_COL).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join('')}<span>⚠ = lokasi sama &amp; jadwal tumpang tindih</span></div>
   <div class="cal-wrap"><div class="cal-main" id="cal-main"></div><aside class="cal-side" id="cal-side"></aside></div>`;
+  function calStatUi(){document.querySelectorAll('.cal-stc').forEach(i=>i.checked=calF.stat.includes(i.value));const l=$('#cal-statl');if(l)l.textContent=calF.stat.length?(calF.stat.length<=2?calF.stat.join(' + '):calF.stat.length+' status dipilih'):'Semua status'}
+  window.__calStatUi=calStatUi;
+  ACT.calstatclr=()=>{calF.stat=[];calStatUi();calDraw()};
   ACT.calreload=()=>pageKalender();
   ACT.calcsv=()=>{
    const f=cDay(`${calY}-${String(calM+1).padStart(2,'0')}-01`),e=f+new Date(Date.UTC(calY,calM+1,0)).getUTCDate()-1,rows=[];
@@ -1247,13 +1253,13 @@ async function pageKalender(){
   };
   ACT.calpng=()=>calPng();
   ACT.calprint=()=>{
-   const fl=[calF.plant,calF.stat,calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
+   const fl=[calF.plant,calF.stat.join(', '),calF.jenis&&TYPES[calF.jenis]?TYPES[calF.jenis].nama:'',calF.q&&'cari: '+calF.q,calShowDone?'':'tanpa permit Selesai'].filter(Boolean);
    $('#cal-ph').innerHTML=`<b>Kalender Work Permit — ${CAL_BLN[calM]} ${calY}</b><br><span>${calView==='M'?'Tampilan kalender':'Tampilan timeline'} · ${fl.length?esc(fl.join(' · ')):'semua permit'} · dicetak ${esc(fmt(todayJ()))} oleh ${esc(S.user.nama||S.user.username||'')}</span>`;
    const st=document.createElement('style');st.id='cal-pg';st.textContent='@page{size:A4 landscape;margin:10mm}';document.head.appendChild(st);
    const done=()=>{st.remove();window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
    setTimeout(()=>window.print(),50);
   };
-  $('#cal-plant').value=calF.plant;$('#cal-stat').value=calF.stat;$('#cal-jenis').value=calF.jenis;
+  $('#cal-plant').value=calF.plant;calStatUi();$('#cal-jenis').value=calF.jenis;
   calDraw();
  });
 }
@@ -1798,6 +1804,7 @@ app.addEventListener('input',e=>{
  if(t.dataset.bind==='plant'&&t.dataset.ctx==='acc'&&!departmentsForPlant(t.value).includes(accForm.dept))accForm.dept='';
  if(t.dataset.rr)rerender();
 });
+document.addEventListener('click',e=>{const d=document.getElementById('cal-statd');if(d&&d.open&&!d.contains(e.target))d.open=false});
 app.addEventListener('input',e=>{const id=e.target.id||'';if(id==='cal-q'){calF.q=e.target.value;calDraw()}else if(id.startsWith('cl-it-')&&clDraftItems){clDraftItems[+id.slice(6)]=e.target.value;const sv=document.querySelector('[data-act=clsave]'),cn=document.querySelector('[data-act=clcancel]');if(sv)sv.disabled=!clDirty();if(cn)cn.disabled=!clDirty()}else if(id==='cl-note'){clNote=e.target.value}});
 app.addEventListener('change',e=>{
  const t=e.target;
@@ -1806,7 +1813,7 @@ app.addEventListener('change',e=>{
  if(t.id==='k3chk'){const b=$('#k3go');if(b)b.disabled=!t.checked;return}
  if(t.id==='cl-type'){if(clDirty()&&!confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan?')){t.value=clSel;return}clSel=t.value;clDraftItems=clBaseItems();clNote='';clDrawEditor();return}
  if(t.id==='cal-plant'){calF.plant=t.value;calDraw();return}
- if(t.id==='cal-stat'){calF.stat=t.value;calDraw();return}
+ if(t.classList&&t.classList.contains('cal-stc')){calF.stat=[...document.querySelectorAll('.cal-stc')].filter(i=>i.checked).map(i=>i.value);if(calF.stat.includes('Selesai'))calShowDone=true;if(typeof window.__calStatUi==='function')window.__calStatUi();calDraw();return}
  if(t.id==='cal-jenis'){calF.jenis=t.value;calDraw();return}
  if(t.id==='mon-plant'){monPlant=t.value;pageMonitoring();return}
  if(t.id==='mon-month'){monMonth=t.value;pageMonitoring();return}
